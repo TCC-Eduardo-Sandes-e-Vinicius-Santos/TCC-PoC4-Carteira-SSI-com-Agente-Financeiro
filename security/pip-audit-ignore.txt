@@ -1,0 +1,12 @@
+# Vulnerabilidades conhecidas ACEITAS no pip-audit (CI). Cada linha: ID  # justificativa
+# Regra: só entra aqui o que (1) não tem correção publicada e (2) não é alcançável na arquitetura.
+# Reavaliar a cada épico: se surgir versão corrigida, atualizar o lock e REMOVER a linha.
+#
+# ChromaDB: as quatro falhas abaixo afetam o ChromaDB em MODO SERVIDOR (provedores de
+# autenticação/RBAC multi-tenant e carregamento remoto de modelos com trust_remote_code).
+# Esta PoC usa apenas chromadb.PersistentClient (embarcado), sem servidor, sem autenticação
+# multi-tenant e com embeddings via Ollama local (sem trust_remote_code).
+PYSEC-2026-311   # chromadb: injeção de código via repositório de modelo malicioso (servidor)
+PYSEC-2026-3813  # chromadb: falta de validação de autorização entre tenants (servidor)
+PYSEC-2026-3814  # chromadb: injeção de código via repositório de modelo malicioso (servidor, autenticado)
+PYSEC-2026-3815  # chromadb: SimpleRBACAuthorizationProvider sem checar tenant/coleção (servidor)

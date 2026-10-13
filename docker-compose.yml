@@ -1,0 +1,103 @@
+name: ssi-poc4
+
+services:
+  chain:
+    # Nó Ethereum local de desenvolvimento (Anvil). Fixar o digest após o primeiro pull.
+    image: ghcr.io/foundry-rs/foundry:stable
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["anvil --host 0.0.0.0 --port 8545 --chain-id 31337"]
+    ports:
+      - "127.0.0.1:8545:8545"
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "cast block-number --rpc-url http://127.0.0.1:8545 || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  ollama:
+    profiles: ["ia"]
+    image: ollama/ollama:latest   # fixar a versão após validar o llama3:8b
+    volumes:
+      - ollama-models:/root/.ollama
+    ports:
+      - "127.0.0.1:11434:11434"
+    networks: [backend]
+    restart: unless-stopped
+
+  # Baixa os modelos (precisa de internet). Rodar uma vez; depois o Ollama opera isolado.
+  ollama-pull:
+    profiles: ["setup"]
+    image: ollama/ollama:latest
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        ollama serve &
+        SERVER_PID=$$!
+        sleep 8
+        ollama pull "$${OLLAMA_MODEL:-llama3:8b}"
+        ollama pull "$${OLLAMA_EMBED_MODEL:-nomic-embed-text}"
+        kill $$SERVER_PID
+    environment:
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3:8b}
+      OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-nomic-embed-text}
+    volumes:
+      - ollama-models:/root/.ollama
+    networks: [egress]
+
+  app:
+    build:
+      context: .
+      target: runtime
+    image: ssi-poc4:local
+    depends_on:
+      chain:
+        condition: service_healthy
+    environment:
+      SSI_CHAIN_BACKEND: rpc
+      CHAIN_RPC_URL: http://chain:8545
+      SSI_LLM_BACKEND: ${SSI_LLM_BACKEND:-mock}
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3:8b}
+      OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-nomic-embed-text}
+      SSI_DATA_DIR: /data
+      ANONYMIZED_TELEMETRY: "False"
+      LANGCHAIN_TRACING_V2: "false"
+      LANGSMITH_TRACING: "false"
+      STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
+    ports:
+      - "127.0.0.1:8501:8501"
+    volumes:
+      - wallet-data:/data
+    networks: [frontend, backend]
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /home/app/.streamlit
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  tests:
+    profiles: ["test"]
+    build:
+      context: .
+      target: dev
+    image: ssi-poc4:dev
+    environment:
+      SSI_CHAIN_BACKEND: eth-tester
+      SSI_LLM_BACKEND: mock
+    command: ["pytest", "-m", "not llm", "--cov=src", "--cov-report=term-missing"]
+    networks: [backend]
+
+networks:
+  frontend: {}
+  backend:
+    internal: true
+  egress: {}
+
+volumes:
+  wallet-data:
+  ollama-models:

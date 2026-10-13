@@ -1,2 +1,24 @@
-**/__pycache__/
-*.py[cod]
+# Segredos
+.env
+.data/
+*.wallet
+*.wallet.enc
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Notebooks
+.ipynb_checkpoints/
+notebooks/output/
+
+# Contratos
+.solcx/
+build/

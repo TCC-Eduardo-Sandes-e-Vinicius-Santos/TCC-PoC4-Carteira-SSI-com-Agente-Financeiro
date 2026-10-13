@@ -114,9 +114,14 @@ root/
 │
 ├── config/retencao.yaml               # Prazos de retenção
 ├── .github/workflows/ci.yml           # Testes, pip-audit e bandit
-├── Dockerfile
-├── docker-compose.yml                 # Nó Ethereum local (Anvil) e, opcionalmente, Ollama
-├── requirements.txt
+├── security/pip-audit-ignore.txt      # Vulnerabilidades aceitas, com justificativa
+├── .streamlit/config.toml             # Telemetria desligada
+├── .env.example
+├── pytest.ini
+├── Dockerfile                         # Estágios: builder, runtime (não-root), dev
+├── docker-compose.yml                 # Anvil, Ollama (perfil ia), app e testes
+├── requirements.in / requirements.txt
+├── requirements-dev.in / requirements-dev.txt
 └── README.md
 ```
 
@@ -124,54 +129,69 @@ root/
 
 ### Pré-requisitos
 
-1. **Python 3.10** (restrição do projeto) e **Docker** instalados.
-2. **Ollama** instalado e rodando. Baixe o modelo do agente:
+1. **Docker** com Compose v2 (`docker compose`) **ou** Python 3.10 local.
+2. Para o agente de IA real: ~5 GB de RAM livres para o `llama3:8b` (lento em CPU). Sem Ollama, o agente roda com `SSI_LLM_BACKEND=mock`.
 
-```bash
-ollama pull llama3:8b
-```
-
-> O `llama3:8b` consome cerca de 5 GB de RAM e é lento em CPU. Os testes automatizados usam um LLM *mock*; o modelo real é usado na demonstração e no experimento.
-
-### Configuração do Ambiente
-
-1. Clone o repositório e navegue até a pasta do projeto:
+### Configuração
 
 ```bash
 git clone git@github.com:TCC-Eduardo-Sandes-e-Vinicius-Santos/TCC-PoC4-Carteira-SSI-com-Agente-Financeiro.git
 cd TCC-PoC4-Carteira-SSI-com-Agente-Financeiro
+cp .env.example .env
 ```
 
-2. Suba o nó Ethereum local:
+**Opção A - Docker (recomendada):**
 
 ```bash
-docker-compose up -d
+# 1) Uma única vez, com internet: baixa llama3:8b e nomic-embed-text para o volume do Ollama
+docker compose --profile setup run --rm ollama-pull
+
+# 2) Demonstração completa (nó Ethereum + Ollama + app)
+SSI_LLM_BACKEND=ollama docker compose --profile ia up -d --build
+
+# Alternativa sem IA real (nó + app com LLM mock)
+docker compose up -d --build
 ```
 
-3. Crie e ative um ambiente virtual Python 3.10:
+A interface abre em `http://localhost:8501`. As portas são publicadas apenas em `127.0.0.1`.
+
+**Opção B - Python local (desenvolvimento):**
 
 ```bash
 python3.10 -m venv venv
-
-# Windows:
-venv\Scripts\activate
-# Linux/Mac:
-source venv/bin/activate
-```
-
-4. Instale as dependências:
-
-```bash
-pip install -r requirements.txt
+source venv/bin/activate            # Windows: venv\Scripts\activate
+pip install -r requirements-dev.txt
 ```
 
 ### Executando os Testes
 
 ```bash
-pytest tests/ -v
+pytest -m "not llm"                       # sem Ollama real (é o que roda no CI)
+pytest -m llm                             # com Ollama rodando (testes do agente real)
+docker compose --profile test run --rm tests    # o mesmo, dentro do Docker
 ```
 
 Cada arquivo de teste corresponde a uma propriedade da SSI ou a um *softgoal* do SIG, e serve de evidência no capítulo de validação do TCC.
+
+### Integração Contínua
+
+O workflow `.github/workflows/ci.yml` roda em todo *push* e *pull request*, e semanalmente para o job de segurança:
+
+| Job        | O que verifica                                                                                                            |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `lint`     | `ruff check` e `ruff format --check`                                                                                      |
+| `test`     | Testes dos épicos e de conformidade (PPSI) com cobertura; nó `eth-tester`, LLM *mock*                                     |
+| `security` | `pip-audit` no lock (exceções justificadas em `security/pip-audit-ignore.txt`) e `bandit` (severidade alta falha o build) |
+| `docker`   | Valida o Compose, constrói as imagens, confirma usuário não-root e imports                                                |
+
+### Dependências
+
+| Arquivo                                        | Uso                                                     |
+| ---------------------------------------------- | ------------------------------------------------------- |
+| `requirements.in` / `requirements.txt`         | Execução (alto nível / lock compilado para Python 3.10) |
+| `requirements-dev.in` / `requirements-dev.txt` | Testes, lint, segurança e notebooks                     |
+
+Para atualizar: `uv pip compile requirements.in --python-version 3.10 --universal -o requirements.txt` (e o equivalente para o `-dev`).
 
 ### Executando a Prova de Conceito
 

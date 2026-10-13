@@ -1,0 +1,11 @@
+# Dependências de desenvolvimento e CI (inclui as de execução)
+# Regenerar:  uv pip compile requirements-dev.in --python-version 3.10 --universal -o requirements-dev.txt
+-r requirements.in
+
+pytest>=8.0,<9
+pytest-cov
+bandit                        # análise estática de segurança (CI)
+pip-audit                     # vulnerabilidades conhecidas nas dependências (CI)
+ruff                          # lint e formatação
+papermill                     # execução dos notebooks do experimento (US19/US27)
+ipykernel

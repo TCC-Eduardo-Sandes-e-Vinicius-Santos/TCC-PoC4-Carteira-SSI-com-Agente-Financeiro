@@ -1,0 +1,13 @@
+# Prazos de retenção (parâmetros de projeto, não exigências legais)
+# Espelha docs/conformidade/retencao-eliminacao-e-direitos-do-titular.md (seção 1)
+# Lido por src/privacy/retention.py (US25)
+versao: "0.1"
+prazos_dias:
+  credencial_validade: 365
+  recibo_consentimento_pos_expiracao: 365
+  historico_acessos: 365
+  dados_no_verificador_apos_fim_do_consentimento: 0   # expurgo imediato ao fim do consentimento
+  comprovante_eliminacao: 1825                        # 5 anos
+sessao_agente:
+  persistir_historico: false
+  vault_expira_no_fim_da_sessao: true
