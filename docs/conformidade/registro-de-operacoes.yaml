@@ -1,0 +1,131 @@
+versao: "0.1"
+papeis_simulados: true
+dados_sinteticos: true
+dados_sensiveis_lgpd: []          # nenhum dado do art. 5, II é tratado
+transferencia_internacional: false
+operadores_externos: []
+
+dados:
+  - nome: nome_completo
+    classe: cadastral
+    natureza: pessoal
+    on_chain: false
+    revelavel_ao_verificador: true
+  - nome: cpf
+    classe: cadastral
+    natureza: pessoal
+    on_chain: false
+    revelavel_ao_verificador: true
+  - nome: data_nascimento
+    classe: cadastral
+    natureza: pessoal
+    on_chain: false
+    revelavel_ao_verificador: true
+  - nome: maior_de_18
+    classe: cadastral_predicado
+    natureza: pessoal
+    on_chain: false
+    revelavel_ao_verificador: true
+  - nome: renda_faixa
+    classe: financeiro
+    natureza: pessoal
+    on_chain: false
+    revelavel_ao_verificador: true
+  - nome: restricao_cadastral
+    classe: financeiro
+    natureza: pessoal
+    on_chain: false
+    revelavel_ao_verificador: true
+  - nome: score_faixa
+    classe: financeiro_risco_elevado
+    natureza: pessoal
+    on_chain: false
+    revelavel_ao_verificador: true
+  - nome: chave_privada
+    classe: autenticacao
+    natureza: pessoal
+    on_chain: false
+    revelavel_ao_verificador: false
+  - nome: segredo_totp
+    classe: autenticacao
+    natureza: pessoal
+    on_chain: false
+    revelavel_ao_verificador: false
+  - nome: did
+    classe: identificador
+    natureza: pseudonimo
+    on_chain: true
+    revelavel_ao_verificador: true
+  - nome: hash_credencial
+    classe: tecnico
+    natureza: pseudonimo
+    on_chain: true
+    revelavel_ao_verificador: true
+  - nome: hash_recibo_consentimento
+    classe: tecnico
+    natureza: pseudonimo
+    on_chain: true
+    revelavel_ao_verificador: true
+  - nome: hash_evento_auditoria
+    classe: tecnico
+    natureza: pseudonimo
+    on_chain: true
+    revelavel_ao_verificador: false
+
+operacoes:
+  - id: OP-01
+    nome: Criação da identidade e da carteira
+    finalidade: Permitir ao titular existir digitalmente e controlar suas credenciais
+    hipotese_legal: "Uso particular (art. 4º, I); tratada por prudência como consentimento (art. 7º, I)"
+    dados: [chave_privada, did, segredo_totp]
+    retencao: Enquanto a identidade existir
+    descarte: Eliminação pelo titular (US20)
+  - id: OP-02
+    nome: Emissão da credencial KYC
+    finalidade: Emitir credencial verificável reutilizável para KYC
+    hipotese_legal: "Obrigação legal/regulatória (art. 7º, II) e execução de contrato (art. 7º, V) - simulado"
+    dados: [nome_completo, cpf, data_nascimento, maior_de_18, renda_faixa, restricao_cadastral, score_faixa, hash_credencial]
+    retencao: Validade da credencial (12 meses)
+    descarte: Revogação em CredentialStatus; sais descartados pelo emissor após a entrega
+  - id: OP-03
+    nome: Consentimento
+    finalidade: Autorizar compartilhamento de atributos específicos, por finalidade e prazo
+    hipotese_legal: "Consentimento (art. 7º, I)"
+    dados: [did, hash_recibo_consentimento]
+    retencao: Recibo local por 12 meses após expirar; hash permanente na cadeia
+    descarte: Revogação na cadeia; expurgo local (US25)
+  - id: OP-04
+    nome: Apresentação e verificação pela fintech
+    finalidade: Análise de crédito limitada ao que foi consentido
+    hipotese_legal: "Consentimento (art. 7º, I); proteção do crédito (art. 7º, X) - a validar"
+    dados: [nome_completo, cpf, maior_de_18, renda_faixa, restricao_cadastral, score_faixa, did]
+    retencao: Até o fim da validade do consentimento (ex.: 30 dias)
+    descarte: Expurgo automático no verificador (US25)
+  - id: OP-05
+    nome: Auditoria de acessos
+    finalidade: Rastreabilidade e prestação de contas
+    hipotese_legal: "Prestação de contas (art. 6º, X); legítimo interesse de segurança - a validar"
+    dados: [did, hash_evento_auditoria]
+    retencao: Detalhe local por 12 meses; hash permanente
+    descarte: Expurgo local
+  - id: OP-06
+    nome: Atendimento pelo agente de IA
+    finalidade: Atender o titular usando atributos apenas com consentimento
+    hipotese_legal: "Consentimento (art. 7º, I); sem decisão automatizada de crédito"
+    dados: [renda_faixa, score_faixa]
+    retencao: Sessão (histórico não persistido; vault expira ao fim da sessão)
+    descarte: Encerramento da sessão
+  - id: OP-07
+    nome: Experimento de vazamento e não discriminação
+    finalidade: Medir PII no prompt com e sem pipeline e detecção por formato
+    hipotese_legal: Não aplicável (dados sintéticos)
+    dados: []
+    retencao: Resultados agregados
+    descarte: Nenhum dado real
+  - id: OP-08
+    nome: Exercício de direitos
+    finalidade: Atender ao art. 18 da LGPD por software
+    hipotese_legal: "Cumprimento de obrigação legal (art. 7º, II)"
+    dados: [did]
+    retencao: Comprovante de eliminação (hash e data, sem dado pessoal)
+    descarte: Não aplicável

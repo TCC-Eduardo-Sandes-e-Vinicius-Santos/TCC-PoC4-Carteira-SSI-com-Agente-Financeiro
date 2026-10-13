@@ -33,7 +33,7 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 | Interoperabilidade      | US06, US18 | 2     |
 | Consentimento           | US09, US10 | 3     |
 | Minimalização           | US07, US13 | 2 e 4 |
-| Proteção                | US17       | 1 e 3 |
+| Proteção                | US17, US20 | 1 e 3 |
 | Provabilidade (parcial) | US06, US08 | 2     |
 
 ---
@@ -283,3 +283,140 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 [ ] O experimento deve usar dados sintéticos (Faker) com CPFs válidos, sem nenhum dado real.
 [ ] Devem ser comparados dois cenários: prompt direto ao LLM e prompt após o pipeline.
 [ ] Os resultados (taxa de PII em claro no prompt, falsos negativos por tipo de PII) devem ser reproduzíveis por notebook (Papermill).
+
+---
+
+## Conformidade e Privacidade por Design (PPSI 2.0)
+
+<div align="justify">&emsp;&emsp;
+As histórias abaixo tornam implementáveis as medidas de privacidade do PPSI 2.0 priorizadas em <code>docs/conformidade/ppsi-priorizacao.md</code>. Elas foram escritas para que a conformidade resulte de funcionalidades e testes (privacidade por design), e não apenas de documentos. Cada história indica o épico em que será implementada. A numeração continua a das histórias anteriores.
+</div>
+
+| História | Épico | Medidas PPSI     |
+| -------- | ----- | ---------------- |
+| US20     | 1     | 23.7             |
+| US21     | 2     | 25.5             |
+| US22     | 2     | 23.5             |
+| US23     | 3     | 25.1, 25.6       |
+| US24     | 3     | 25.4, 19.2       |
+| US25     | 3     | 23.7             |
+| US26     | 3     | 20.1, 25.8       |
+| US27     | 4     | 25.9             |
+| US28     | 3     | 19.2, 19.4, 25.7 |
+
+---
+
+### US20 - Eliminação da Identidade e dos Dados Locais
+
+**Como** titular, **quero** excluir minha identidade e todos os meus dados da carteira **para que** eu encerre o tratamento quando desejar e comprove que isso foi feito.
+
+#### Critérios de Aceitação
+
+[ ] A função "Excluir identidade" deve exigir senha e TOTP.
+[ ] Antes de apagar, deve revogar todos os consentimentos vigentes e desativar o DID na cadeia.
+[ ] Deve remover o arquivo da carteira, as *disclosures*, o *vault* e o histórico local.
+[ ] Deve gerar um comprovante de eliminação (hash do DID, data, operações executadas) **sem dado pessoal**.
+[ ] Após a eliminação, nenhuma credencial deve poder ser apresentada a partir da carteira removida.
+
+---
+
+### US21 - Retificação de Atributos por Reemissão
+
+**Como** titular, **quero** solicitar a correção de um atributo incorreto **para que** minhas decisões de crédito não sejam prejudicadas por dado errado.
+
+#### Critérios de Aceitação
+
+[ ] A carteira deve permitir solicitar a correção de um atributo ao banco.
+[ ] O emissor deve validar o novo valor (CPF com dígito verificador, domínio dos enums, coerência entre `data_nascimento` e `maior_de_18`) antes de emitir.
+[ ] O emissor deve emitir nova credencial e revogar o hash da anterior em `CredentialStatus`.
+[ ] O verificador deve rejeitar apresentações da credencial revogada.
+[ ] Valores inválidos devem ser rejeitados com mensagem clara.
+
+---
+
+### US22 - Emissão Apenas a Maiores de Idade
+
+**Como** titular responsável por proteger o melhor interesse de crianças e adolescentes, **quero** que o emissor só emita a credencial KYC a quem tem 18 anos ou mais **para que** menores não sejam submetidos a esse tratamento.
+
+#### Critérios de Aceitação
+
+[ ] O emissor deve recusar a emissão quando `maior_de_18` for falso.
+[ ] Um teste automatizado deve verificar a recusa para uma data de nascimento de menor.
+[ ] A decisão deve constar no RIPD e no registro de operações.
+
+---
+
+### US23 - Aviso de Privacidade na Carteira
+
+**Como** titular, **quero** ler um aviso de privacidade claro antes de consentir **para que** eu saiba quem trata meus dados, para quê, por quanto tempo e quais são meus direitos.
+
+#### Critérios de Aceitação
+
+[ ] A carteira deve exibir o `aviso-de-privacidade.md` antes do primeiro consentimento e permitir reabri-lo.
+[ ] O recibo de consentimento deve registrar a versão do aviso (`notice_version`).
+[ ] O aviso deve conter finalidade, forma e duração, contato, compartilhamento, responsabilidades e direitos (art. 9 da LGPD), em linguagem acessível.
+[ ] Uma nova versão do aviso deve exigir novo aceite.
+
+---
+
+### US24 - Meus Dados e Exportação Completa
+
+**Como** titular, **quero** consultar tudo o que há sobre mim, com forma e duração de cada tratamento, e exportar tudo **para que** eu exerça meu direito de acesso e portabilidade sem custo.
+
+#### Critérios de Aceitação
+
+[ ] A tela "Meus dados" deve listar atributos, credenciais, recibos e histórico de acessos.
+[ ] Deve exibir, por operação, finalidade, forma e prazo de retenção, a partir de `registro-de-operacoes.yaml`.
+[ ] A exportação deve gerar arquivo JSON (W3C VC) e/ou arquivo cifrado da carteira, gratuitamente.
+[ ] Um teste deve confirmar que a exportação contém todos os dados exibidos na tela.
+
+---
+
+### US25 - Retenção e Expurgo Automático
+
+**Como** titular, **quero** que meus dados sejam apagados quando o prazo ou o consentimento terminarem **para que** ninguém os mantenha além do necessário.
+
+#### Critérios de Aceitação
+
+[ ] Os prazos devem ser configuráveis em `config/retencao.yaml`.
+[ ] A rotina `privacy/retention.py` deve remover recibos, histórico e dados do verificador que ultrapassarem o prazo.
+[ ] Dados ligados a consentimento revogado ou expirado devem ser expurgados no verificador simulado.
+[ ] Cada expurgo deve gerar um evento sem dado pessoal.
+
+---
+
+### US26 - Gestão de Incidentes com Dados Pessoais
+
+**Como** auditor, **quero** um processo e um módulo de resposta a incidentes **para que** a PoC saiba conter, registrar e comunicar um incidente com dados pessoais.
+
+#### Critérios de Aceitação
+
+[ ] O plano `gestao-de-incidentes.md` deve definir funções, fases, critérios de gravidade, comunicação à ANPD e aos titulares e registro por no mínimo 5 anos.
+[ ] O módulo `incident/` deve executar a contenção técnica de pelo menos os cenários C1 (chave comprometida), C3 (verificador) e C4 (emissor).
+[ ] Cada simulação deve gerar um registro de incidente **sem dado pessoal** e um rascunho de comunicação.
+[ ] Os cenários devem rodar em teste automatizado (`test_simulacao_incidente.py`).
+
+---
+
+### US27 - Auditoria de Não Discriminação do Pipeline
+
+**Como** pesquisador, **quero** medir se a detecção de PII e o atendimento do agente variam por formato ou contexto **para que** o tratamento não seja discriminatório.
+
+#### Critérios de Aceitação
+
+[ ] O agente não deve tomar decisão de crédito; a política deve estar no aviso e no código.
+[ ] O experimento deve medir a taxa de detecção de PII por formato (com pontuação, sem pontuação, com espaços, embutido em frase) e por contexto/origem de nomes sintéticos.
+[ ] Diferenças relevantes entre grupos devem ser reportadas e, se houver, tratadas como lacuna.
+
+---
+
+### US28 - Conformidade Contínua em CI
+
+**Como** desenvolvedor, **quero** que a integração contínua verifique a conformidade **para que** o registro de operações e as propriedades de segurança não se desatualizem.
+
+#### Critérios de Aceitação
+
+[ ] O CI deve rodar todos os testes dos épicos e `tests/conformidade/`.
+[ ] `test_registro_consistente.py` deve falhar se um campo do esquema da credencial não constar em `registro-de-operacoes.yaml` ou se um dado pessoal estiver marcado como `on_chain`.
+[ ] O CI deve executar `pip-audit` e `bandit` e falhar em achados de severidade alta.
+[ ] Os documentos de conformidade devem ter versão e data de revisão.

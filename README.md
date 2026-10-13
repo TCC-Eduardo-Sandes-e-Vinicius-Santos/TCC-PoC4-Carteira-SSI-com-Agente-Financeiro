@@ -13,12 +13,12 @@ Esta PoC é, de certa forma, a integração dos repositórios anteriores: dados 
 
 Esta PoC é dividida em quatro **épicos**. Cada épico agrupa um conjunto de histórias de usuário (ver `docs/historias-de-usuario.md`) e possui sua própria suíte de testes.
 
-| Épico | Tema | Resultado esperado |
-| ----- | ---- | ------------------ |
-| Épico 1 | Identidade | Chaves, DID, `DIDRegistry`, recuperação social e portabilidade da carteira |
-| Épico 2 | Credenciais | Emissão, divulgação seletiva, verificação e revogação |
-| Épico 3 | Consentimento e Auditoria | Recibos de consentimento, revogação, trilha de auditoria e MFA |
-| Épico 4 | Agente de IA | Detecção de PII, tokenização, RAG, agente condicionado ao consentimento e experimento de vazamento |
+| Épico   | Tema                      | Resultado esperado                                                                                 |
+| ------- | ------------------------- | -------------------------------------------------------------------------------------------------- |
+| Épico 1 | Identidade                | Chaves, DID, `DIDRegistry`, recuperação social e portabilidade da carteira                         |
+| Épico 2 | Credenciais               | Emissão, divulgação seletiva, verificação e revogação                                              |
+| Épico 3 | Consentimento e Auditoria | Recibos de consentimento, revogação, trilha de auditoria e MFA                                     |
+| Épico 4 | Agente de IA              | Detecção de PII, tokenização, RAG, agente condicionado ao consentimento e experimento de vazamento |
 
 A interface Streamlit (abas Carteira, Banco e Fintech) é construída de forma incremental ao longo dos épicos.
 
@@ -32,12 +32,12 @@ A interface Streamlit (abas Carteira, Banco e Fintech) é construída de forma i
 
 ## Contexto e Atores
 
-| Ator | Papel (modelo SSI) | Componente |
-| ---- | ------------------ | ---------- |
-| Banco | Emissor | Aba "Banco" (Streamlit) + `credentials/issuer.py` |
-| Cliente | Titular | Aba "Carteira" (Streamlit) + `identity/` + `credentials/holder.py` |
-| Fintech | Verificador | Aba "Fintech" (Streamlit) + `credentials/verifier.py` |
-| Agente de IA | Atendimento ao titular | `agent/` (LangChain + ChromaDB + Ollama) |
+| Ator         | Papel (modelo SSI)     | Componente                                                         |
+| ------------ | ---------------------- | ------------------------------------------------------------------ |
+| Banco        | Emissor                | Aba "Banco" (Streamlit) + `credentials/issuer.py`                  |
+| Cliente      | Titular                | Aba "Carteira" (Streamlit) + `identity/` + `credentials/holder.py` |
+| Fintech      | Verificador            | Aba "Fintech" (Streamlit) + `credentials/verifier.py`              |
+| Agente de IA | Atendimento ao titular | `agent/` (LangChain + ChromaDB + Ollama)                           |
 
 ## Arquitetura e Fluxo de Dados
 
@@ -51,24 +51,25 @@ O processo está dividido em 5 etapas (ver `docs/arquitetura.md` para o detalham
 
 ## Cobertura das Propriedades da SSI
 
-| Propriedade | Como é atendida | Épico |
-| ----------- | --------------- | --- |
-| Existência | DID gerado localmente, sem terceiros | 1 |
-| Controle | Chave privada local; titular edita, oculta e revoga | 1 |
-| Acesso | Tela com todos os atributos e histórico de acessos | 3 |
-| Transparência | Código aberto, documentação e testes públicos | todas |
-| Persistência | DID ancorado, com rotação de chave e recuperação social | 1 |
-| Portabilidade | Exportação cifrada da carteira; DID resolvível por qualquer verificador | 1 |
-| Interoperabilidade | DID/VC no padrão W3C e `did:ethr` | 2 |
-| Consentimento | Recibo assinado com finalidade e validade | 3 |
-| Minimalização | Divulgação seletiva por hash com sal | 2 |
-| Proteção | Nenhum dado pessoal na cadeia; eliminação local | 1, 3 |
-| Provabilidade (parcial) | Assinatura do emissor + registro de emissores confiáveis | 2 |
+| Propriedade             | Como é atendida                                                         | Épico |
+| ----------------------- | ----------------------------------------------------------------------- | ----- |
+| Existência              | DID gerado localmente, sem terceiros                                    | 1     |
+| Controle                | Chave privada local; titular edita, oculta e revoga                     | 1     |
+| Acesso                  | Tela com todos os atributos e histórico de acessos                      | 3     |
+| Transparência           | Código aberto, documentação e testes públicos                           | todas |
+| Persistência            | DID ancorado, com rotação de chave e recuperação social                 | 1     |
+| Portabilidade           | Exportação cifrada da carteira; DID resolvível por qualquer verificador | 1     |
+| Interoperabilidade      | DID/VC no padrão W3C e `did:ethr`                                       | 2     |
+| Consentimento           | Recibo assinado com finalidade e validade                               | 3     |
+| Minimalização           | Divulgação seletiva por hash com sal                                    | 2     |
+| Proteção                | Nenhum dado pessoal na cadeia; eliminação local                         | 1, 3  |
+| Provabilidade (parcial) | Assinatura do emissor + registro de emissores confiáveis                | 2     |
 
 ## Documentação
 
 - `docs/arquitetura.md`: detalhamento técnico dos módulos, contratos, esquema da credencial, fluxos e modelo de ameaças.
-- `docs/historias-de-usuario.md`: histórias de usuário e critérios de aceitação que orientaram os requisitos, com matriz de rastreabilidade para as propriedades da SSI.
+- `docs/historias-de-usuario.md`: histórias de usuário e critérios de aceitação que orientaram os requisitos, com matriz de rastreabilidade para as propriedades da SSI e para as medidas do PPSI 2.0.
+- `docs/conformidade/`: documentos de privacidade por design voltados ao índice **iPriv** do PPSI 2.0 (ver seção "Conformidade e iPriv").
 
 ---
 
@@ -79,7 +80,14 @@ root/
 │
 ├── docs/
 │   ├── historias-de-usuario.md
-│   └── arquitetura.md                 # Contratos, credenciais, DID, agente de IA
+│   ├── arquitetura.md                 # Contratos, credenciais, DID, agente de IA
+│   └── conformidade/                  # PPSI 2.0 / iPriv
+│       ├── ppsi-priorizacao.md        # Medidas selecionadas, metas de NIM, evidências
+│       ├── registro-de-operacoes.md   # Controle 19 (+ .yaml verificado por teste)
+│       ├── ripd.md                    # Medida 23.3
+│       ├── aviso-de-privacidade.md    # Medidas 25.1 e 25.6
+│       ├── gestao-de-incidentes.md    # Medida 20.1
+│       └── retencao-eliminacao-e-direitos-do-titular.md  # 23.7, 25.4, 25.5
 │
 ├── contracts/
 │   └── DIDRegistry.sol                # + IssuerRegistry, CredentialStatus, ConsentRegistry, AuditLog (Épicos 2 e 3)
@@ -89,18 +97,23 @@ root/
 │   ├── chain/                         # client.py (web3.py), deploy.py
 │   ├── credentials/                   # schema.py, issuer.py, holder.py, verifier.py
 │   ├── consent/                       # recibos de consentimento e auditoria
+│   ├── privacy/                       # eliminação, retenção/expurgo, exportação
+│   ├── incident/                      # contenção e registro de incidentes (simulação)
 │   └── agent/                         # pii_detector.py, token_vault.py, rag.py, tools.py
 │
 ├── tests/
 │   ├── epico1/                        # um arquivo por propriedade
 │   ├── epico2/
 │   ├── epico3/
-│   └── epico4/
+│   ├── epico4/
+│   └── conformidade/                  # registro consistente, simulação de incidentes
 │
 ├── notebooks/                         # Experimento de vazamento de PII (Papermill / Colab)
 ├── app/
 │   └── streamlit_app.py               # Abas: Carteira, Banco e Fintech
 │
+├── config/retencao.yaml               # Prazos de retenção
+├── .github/workflows/ci.yml           # Testes, pip-audit e bandit
 ├── Dockerfile
 ├── docker-compose.yml                 # Nó Ethereum local (Anvil) e, opcionalmente, Ollama
 ├── requirements.txt
@@ -175,6 +188,15 @@ streamlit run app/streamlit_app.py
 
 ---
 
+## Conformidade e iPriv (PPSI 2.0)
+
+Uma das métricas de avaliação desta PoC é o **iPriv** do PPSI 2.0, já aplicado às PoC2 (0,47) e PoC3 (0,55). Aqui, a conformidade é tratada como **requisito de projeto**: as metas de NIM foram definidas antes da implementação e cada uma é sustentada por funcionalidade, teste ou documento acoplado ao código.
+
+- **Escopo:** 19 medidas dos Controles 19, 20, 23 e 25 (mesmo critério das PoC2 e PoC3, para comparabilidade). Os Controles 21, 22 e 24 ficam fora por falta de Encarregado, operadores contratados e transferência internacional.
+- **Maiores ganhos esperados:** gestão de incidentes (20.1), RIPD (23.3), eliminação de dados (23.7), registro das operações (19.2 e 19.4), aviso de privacidade (25.6) e retificação (25.5).
+- **Meta de projeto:** iPriv ≈ 0,82; **piso** com documentos prontos e evidência parcial ≈ 0,63. São metas, não notas: o NIM final é atribuído por inspeção do que existir no repositório.
+- **Detalhes:** `docs/conformidade/ppsi-priorizacao.md`.
+
 ## Limitações Assumidas
 
 - **Provabilidade parcial:** só é possível provar o que o emissor previu na emissão (ex.: `maior_de_18`, faixas de renda). Não há prova de conhecimento zero (ZKP) nesta PoC.
@@ -182,4 +204,6 @@ streamlit run app/streamlit_app.py
 - **Sem eliminação on-chain:** por isso nenhum dado pessoal é gravado na cadeia; o direito de eliminação (LGPD, Art. 18) é exercido localmente, na carteira.
 - **Detecção de PII:** depende de regras com validação e do desempenho do LLM, sujeita a falsos negativos.
 - **Ambiente de teste:** a cadeia é local e não substitui uma rede pública ou permissionada em produção.
+- **Controle 24 fora do iPriv:** a fintech é um ator simulado no mesmo ambiente; o compartilhamento titular → fintech é declarado como limitação.
+- **Papéis simulados:** RIPD, registro de operações e plano de incidentes são exercícios técnicos, sem controlador ou titulares reais, e não substituem parecer jurídico.
 - **Python 3.10:** a versão chega ao fim de suporte em outubro de 2026.
