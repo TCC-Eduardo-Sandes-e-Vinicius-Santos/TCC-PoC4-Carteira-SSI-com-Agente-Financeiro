@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from ssi_poc4 import preflight
+from ..src.ssi_poc4 import preflight
 
 
 class _Fake(BaseHTTPRequestHandler):
