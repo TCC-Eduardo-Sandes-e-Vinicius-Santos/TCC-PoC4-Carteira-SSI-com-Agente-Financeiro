@@ -1,0 +1,76 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ssi-poc4"
+version = "0.1.0"
+description = "PoC4 do TCC: carteira de Identidade Autossoberana (SSI) com agente financeiro de IA local"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Eduardo Matheus dos Santos Sandes" },
+    { name = "Vinícius de Oliveira Santos" },
+]
+keywords = ["ssi", "did", "verifiable-credentials", "lgpd", "privacy", "llm"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Private :: Do Not Upload",
+]
+# Fonte única das dependências de execução: requirements.in.
+# Versões exatas (lock) ficam em requirements.txt, instalado antes do pacote.
+dynamic = ["dependencies"]
+
+[project.urls]
+Repository = "https://github.com/TCC-Eduardo-Sandes-e-Vinicius-Santos/TCC-PoC4-Carteira-SSI-com-Agente-Financeiro"
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.in"] }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# --------------------------------------------------------------------------- #
+# Ruff (lint + formatação), usado no job "lint" do CI
+# --------------------------------------------------------------------------- #
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+src = ["src", "tests", "app"]
+extend-exclude = ["notebooks/output"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle (erros)
+    "W",   # pycodestyle (avisos)
+    "F",   # pyflakes
+    "I",   # ordenação de imports
+    "UP",  # pyupgrade
+    "B",   # flake8-bugbear
+    "SIM", # flake8-simplify
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["ssi_poc4"]
+
+[tool.ruff.lint.per-file-ignores]
+# Notebooks costumam ter imports no meio e linhas longas de saída
+"notebooks/*.ipynb" = ["E402", "E501"]
+
+# --------------------------------------------------------------------------- #
+# Cobertura (pytest --cov=ssi_poc4)
+# --------------------------------------------------------------------------- #
+[tool.coverage.run]
+source_pkgs = ["ssi_poc4"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]

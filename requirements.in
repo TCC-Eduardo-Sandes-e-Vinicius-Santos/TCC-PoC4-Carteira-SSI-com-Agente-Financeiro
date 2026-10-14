@@ -1,0 +1,40 @@
+# Dependências de EXECUÇÃO (alto nível). Fonte única: também alimenta
+# [project.dependencies] do pyproject.toml (campo dinâmico).
+#
+# Regenerar o lock:
+#   uv pip compile requirements.in --python-version 3.10 --universal -o requirements.txt
+#   uv pip compile requirements-dev.in --python-version 3.10 --universal -o requirements-dev.txt
+#
+# Formato restrito (lido também pelo setuptools): um requisito por linha,
+# comentários apenas em linhas próprias, sem opções do pip (-r, -c, -e).
+
+# Blockchain: cliente, chaves/assinaturas secp256k1, compilação dos contratos.
+# O extra [tester] traz eth-tester + py-evm (cadeia em memória nos testes e no CI).
+web3[tester]>=7.16,<8
+eth-account>=0.14,<0.15
+py-solc-x>=2.0.5,<3
+
+# Criptografia da carteira e do vault (AES-256-GCM, scrypt) e MFA (TOTP)
+cryptography>=50
+pyotp>=2.10,<3
+
+# Agente de IA local: orquestração, LLM via Ollama, RAG com ChromaDB embarcado
+langchain>=1.4,<2
+langchain-core>=1.6,<2
+langchain-ollama>=1.1,<2
+langchain-chroma>=1.1,<2
+langchain-text-splitters>=1.1,<2
+ollama>=0.6,<1
+chromadb>=1.5.9,<2
+# Fixado explicitamente para controlar a versão das rodas usadas pelo ChromaDB
+onnxruntime>=1.23,<2
+
+# Interface
+streamlit>=1.65,<2
+# Piso explícito (dependência transitiva do Streamlit com histórico de CVEs)
+pillow>=12.3
+
+# Dados sintéticos, tabelas do experimento e configuração (retencao.yaml, registro)
+faker>=40
+pandas>=2.3,<3
+pyyaml>=6.0.3,<7
