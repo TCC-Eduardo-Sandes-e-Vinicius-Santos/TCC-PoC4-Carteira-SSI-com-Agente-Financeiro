@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from ..src.ssi_poc4.chain import compile as compilar
+from ssi_poc4.chain import compile as compilar
 
 
 def test_sem_contratos_grava_manifesto_vazio(tmp_path):

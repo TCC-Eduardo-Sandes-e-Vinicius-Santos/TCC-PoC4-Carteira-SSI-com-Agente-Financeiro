@@ -54,7 +54,9 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - name: Instalar dependências
-        run: pip install -r requirements-dev.txt
+        run: |
+          pip install -r requirements-dev.txt
+          pip install --no-deps -e .
       - name: Cache do solc
         uses: actions/cache@v4
         with:
@@ -67,10 +69,12 @@ jobs:
           COV_MIN: "0"   # elevar para 80 quando o Épico 1 estiver implementado
         run: >
           pytest -m "not llm" --ignore=tests/conformidade
-          --cov=src --cov-report=term-missing --cov-report=xml
+          --cov=ssi_poc4 --cov-report=term-missing --cov-report=xml
           --cov-fail-under=${COV_MIN}
       - name: Testes de conformidade (PPSI)
-        run: pytest tests/conformidade -v
+        run: |
+          if [ -d tests/conformidade ]; then pytest tests/conformidade -v
+          else echo "tests/conformidade ainda não existe; pulando."; fi
       - name: Publicar cobertura
         if: always()
         uses: actions/upload-artifact@v4

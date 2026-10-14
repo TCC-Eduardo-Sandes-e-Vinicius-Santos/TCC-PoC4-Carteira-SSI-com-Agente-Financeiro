@@ -1,0 +1,303 @@
+Metadata-Version: 2.4
+Name: ssi-poc4
+Version: 0.1.0
+Summary: PoC4 do TCC: carteira de Identidade Autossoberana (SSI) com agente financeiro de IA local
+Author: Eduardo Matheus dos Santos Sandes, Vinícius de Oliveira Santos
+License-Expression: MIT
+Project-URL: Repository, https://github.com/TCC-Eduardo-Sandes-e-Vinicius-Santos/TCC-PoC4-Carteira-SSI-com-Agente-Financeiro
+Keywords: ssi,did,verifiable-credentials,lgpd,privacy,llm
+Classifier: Programming Language :: Python :: 3
+Classifier: Programming Language :: Python :: 3.10
+Classifier: Private :: Do Not Upload
+Requires-Python: >=3.10
+Description-Content-Type: text/markdown
+License-File: LICENSE
+Requires-Dist: web3[tester]<8,>=7.16
+Requires-Dist: eth-account<0.15,>=0.14
+Requires-Dist: py-solc-x<3,>=2.0.5
+Requires-Dist: cryptography>=50
+Requires-Dist: pyotp<3,>=2.10
+Requires-Dist: langchain<2,>=1.4
+Requires-Dist: langchain-core<2,>=1.6
+Requires-Dist: langchain-ollama<2,>=1.1
+Requires-Dist: langchain-chroma<2,>=1.1
+Requires-Dist: langchain-text-splitters<2,>=1.1
+Requires-Dist: ollama<1,>=0.6
+Requires-Dist: chromadb<2,>=1.5.9
+Requires-Dist: onnxruntime<2,>=1.23
+Requires-Dist: streamlit<2,>=1.65
+Requires-Dist: pillow>=12.3
+Requires-Dist: faker>=40
+Requires-Dist: pandas<3,>=2.3
+Requires-Dist: pyyaml<7,>=6.0.3
+Dynamic: license-file
+
+# TCC-PoC4 Carteira SSI com Agente Financeiro
+
+| Aluno                             | Matrícula |
+| --------------------------------- | --------- |
+| Eduardo Matheus dos Santos Sandes | 221008024 |
+| Vinícius de Oliveira Santos       | 202017263 |
+
+Esta Prova de Conceito (PoC) tem como objetivo demonstrar a aplicação conjunta dos *softgoals* **Privacidade [Dados]** e **Identidade Autossoberana** (SSI, *Self-Sovereign Identity*), conforme o SIG para Privacidade de Dados e o detalhamento do SIG de Identidade Autossoberana, este baseado nas onze propriedades levantadas por van Bokkem et al. (2019). O cenário é o do **KYC (*Know Your Customer*) financeiro reutilizável**: um banco emite uma credencial verificável ao titular, o titular a guarda em uma carteira local e a apresenta a uma fintech apenas com os atributos que consentir, enquanto um **agente de IA local** atende o titular sem nunca receber seus dados pessoais em claro.
+
+Esta PoC é, de certa forma, a integração dos repositórios anteriores: dados anonimizados (PoC1), RAG com identidade (PoC2) e DLP com mascaramento de PII (PoC3), mas buscando o estado da arte queanto à privacidade e SSI através do uso de **blockchain** como âncora de confiança.
+
+## Organização em Épicos
+
+Esta PoC é dividida em quatro **épicos**. Cada épico agrupa um conjunto de histórias de usuário (ver `docs/historias-de-usuario.md`) e possui sua própria suíte de testes.
+
+| Épico   | Tema                      | Resultado esperado                                                                                 |
+| ------- | ------------------------- | -------------------------------------------------------------------------------------------------- |
+| Épico 1 | Identidade                | Chaves, DID, `DIDRegistry`, recuperação social e portabilidade da carteira                         |
+| Épico 2 | Credenciais               | Emissão, divulgação seletiva, verificação e revogação                                              |
+| Épico 3 | Consentimento e Auditoria | Recibos de consentimento, revogação, trilha de auditoria e MFA                                     |
+| Épico 4 | Agente de IA              | Detecção de PII, tokenização, RAG, agente condicionado ao consentimento e experimento de vazamento |
+
+A interface Streamlit (abas Carteira, Banco e Fintech) é construída de forma incremental ao longo dos épicos.
+
+## Objetivos da PoC
+
+1. **Identidade Autossoberana:** implementar as onze propriedades da SSI (Existência, Controle, Acesso, Transparência, Persistência, Portabilidade, Interoperabilidade, Consentimento, Minimalização, Proteção e Provabilidade), sendo a Provabilidade e a Interoperabilidade atendidas de forma parcial (ver Limitações).
+2. **Blockchain:** utilizar um contrato Solidity em Ethereum local para registro de DIDs (com rotação de chave e recuperação social), emissores confiáveis, status de revogação de credenciais, recibos de consentimento e trilha de auditoria, **sem armazenar dado pessoal na cadeia**.
+3. **Minimização [Dados] via divulgação seletiva:** permitir que o titular revele somente os atributos necessários à finalidade (ex.: faixa de renda em vez de renda exata), por meio de hashes com sal por atributo.
+4. **Minimização [Dados] e Atribuir Token via Agente de IA:** utilizar um LLM local (`llama3.1:8b` via Ollama, com suporte a *tool calling*) como agente de atendimento, protegido por um pipeline que detecta PII, a substitui por tokens reversíveis apenas na máquina do titular e libera atributos somente mediante consentimento vigente.
+5. **Segurança [Dados]:** cifrar dados em repouso (carteira e *vault*) com AES-256-GCM, usar ECC (secp256k1) para chaves e assinaturas, autenticação multifator (senha + TOTP, este como controle de interface) e auditoria de acessos.
+
+## Contexto e Atores
+
+| Ator         | Papel (modelo SSI)     | Componente                                                         |
+| ------------ | ---------------------- | ------------------------------------------------------------------ |
+| Banco        | Emissor                | Aba "Banco" (Streamlit) + `credentials/issuer.py`                  |
+| Cliente      | Titular                | Aba "Carteira" (Streamlit) + `identity/` + `credentials/holder.py` |
+| Fintech      | Verificador            | Aba "Fintech" (Streamlit) + `credentials/verifier.py`              |
+| Agente de IA | Atendimento ao titular | `agent/` (LangChain + ChromaDB + Ollama)                           |
+
+## Arquitetura e Fluxo de Dados
+
+O processo está dividido em 5 etapas (ver `docs/arquitetura.md` para o detalhamento técnico):
+
+1. **Criação da identidade:** o titular gera localmente uma chave secp256k1 e deriva um DID `did:ethr`. O DID existe sem transação; a cadeia só é acionada para rotação de chave ou configuração de guardiões.
+2. **Emissão da credencial:** o banco monta a credencial com os atributos do cliente, cada um como uma *disclosure* `{salt, nome, valor}` entregue apenas ao titular. O banco assina a lista de hashes dos atributos e ancora o hash da credencial para fins de revogação.
+3. **Consentimento:** a fintech solicita atributos para uma finalidade e prazo. A carteira exibe o pedido e o titular assina um recibo de consentimento, cujo hash é registrado na cadeia.
+4. **Apresentação e verificação:** a carteira revela somente os atributos consentidos. A fintech verifica a assinatura do emissor, o registro do emissor como confiável, o status de revogação, o consentimento vigente e o *challenge* da sessão.
+5. **Atendimento pelo agente de IA:** o texto do titular passa por detecção de PII e tokenização local antes de chegar ao LLM. Quando o agente precisa de um atributo, a ferramenta `solicitar_atributo` consulta o `ConsentRegistry` e nega o acesso se não houver consentimento vigente.
+
+## Cobertura das Propriedades da SSI
+
+| Propriedade             | Como é atendida                                                         | Épico |
+| ----------------------- | ----------------------------------------------------------------------- | ----- |
+| Existência              | DID gerado localmente, sem terceiros                                    | 1     |
+| Controle                | Chave privada local; titular edita, oculta e revoga                     | 1     |
+| Acesso                  | Tela com todos os atributos e histórico de acessos                      | 3     |
+| Transparência           | Código aberto, documentação e testes públicos                           | todas |
+| Persistência            | DID ancorado, rotação de chave e recuperação social com *timelock*      | 1     |
+| Portabilidade           | Exportação cifrada da carteira; DID resolvível por qualquer verificador | 1     |
+| Interoperabilidade (parcial) | Sintaxe `did:ethr`, modelo W3C VC 2.0 e *disclosures* do SD-JWT; registro de DID e envelope próprios | 2     |
+| Consentimento           | Recibo assinado com finalidade e validade                               | 3     |
+| Minimalização           | Divulgação seletiva por hash com sal                                    | 2     |
+| Proteção                | Nenhum dado pessoal na cadeia; eliminação local                         | 1, 3  |
+| Provabilidade (parcial) | Assinatura do emissor + registro de emissores confiáveis                | 2     |
+
+## Documentação
+
+- `docs/arquitetura.md`: detalhamento técnico dos módulos, contratos, esquema da credencial, fluxos e modelo de ameaças.
+- `docs/historias-de-usuario.md`: histórias de usuário e critérios de aceitação que orientaram os requisitos, com matriz de rastreabilidade para as propriedades da SSI e para as medidas do PPSI 2.0.
+- `docs/conformidade/`: documentos de privacidade por design voltados ao índice **iPriv** do PPSI 2.0 (ver seção "Conformidade e iPriv").
+
+---
+
+## Estrutura de Diretórios
+
+```text
+root/
+│
+├── docs/
+│   ├── historias-de-usuario.md
+│   ├── arquitetura.md                 # Contratos, credenciais, DID, agente de IA
+│   └── conformidade/                  # PPSI 2.0 / iPriv
+│       ├── ppsi-priorizacao.md        # Medidas selecionadas, metas de NIM, evidências
+│       ├── registro-de-operacoes.md   # Controle 19 (+ .yaml verificado por teste)
+│       ├── ripd.md                    # Medida 23.3
+│       ├── aviso-de-privacidade.md    # Medidas 25.1 e 25.6
+│       ├── gestao-de-incidentes.md    # Medida 20.1
+│       └── retencao-eliminacao-e-direitos-do-titular.md  # 23.7, 25.4, 25.5
+│
+├── contracts/
+│   ├── README.md                      # Especificação (DIDRegistry com timelock, relayer)
+│   └── DIDRegistry.sol                # + IssuerRegistry, CredentialStatus, ConsentRegistry, AuditLog (Épicos 2 e 3)
+│
+├── src/
+│   └── ssi_poc4/                      # pacote instalável (pip install -e .)
+│       ├── paths.py                   # localiza contracts/, config/ e docs/ (repo ou Docker)
+│       ├── preflight.py               # verifica cadeia e LLM antes de subir a interface
+│       ├── identity/                  # keys.py, did.py, wallet_store.py (AES-GCM + scrypt)
+│       ├── chain/                     # client.py (web3.py), deploy.py, compile.py (ABI/bytecode)
+│       ├── credentials/               # schema.py, issuer.py, holder.py, verifier.py
+│       ├── consent/                   # recibos de consentimento e auditoria
+│       ├── privacy/                   # eliminação, retenção/expurgo, exportação
+│       ├── incident/                  # contenção e registro de incidentes (simulação)
+│       └── agent/                     # pii_detector.py, token_vault.py, rag.py, tools.py
+│
+├── tests/
+│   ├── test_pacote.py                 # fumaça: pacote instalado e recursos localizados
+│   ├── test_preflight.py              # configuração inconsistente falha cedo
+│   ├── test_compile.py                # compilação dos contratos no build
+│   ├── epico1/                        # um arquivo por propriedade
+│   ├── epico2/
+│   ├── epico3/
+│   ├── epico4/
+│   └── conformidade/                  # registro consistente, simulação de incidentes
+│
+├── notebooks/                         # Experimento de vazamento de PII (Papermill / Colab)
+├── app/
+│   └── streamlit_app.py               # Abas: Carteira, Banco e Fintech
+│
+├── config/retencao.yaml               # Prazos de retenção
+├── .github/workflows/ci.yml           # Testes, pip-audit e bandit
+├── security/pip-audit-ignore.txt      # Vulnerabilidades aceitas, com justificativa
+├── .streamlit/config.toml             # Telemetria desligada
+├── .env.example
+├── pyproject.toml                     # Metadados do pacote, ruff e cobertura
+├── pytest.ini
+├── scripts/
+│   ├── fixar-imagens.sh               # fixa as imagens Docker por digest
+│   └── atualizar-locks.sh             # regera os locks com hashes
+├── Dockerfile                         # Estágios: builder (compila contratos), runtime (não-root, sem solc), dev
+├── docker-compose.yml                 # Anvil (estado persistente), Ollama (perfil ia), app e testes
+├── docker-compose.ollama-host.yml     # Opcional: expõe o Ollama no host (Opção B)
+├── requirements.in / requirements.txt
+├── requirements-dev.in / requirements-dev.txt
+└── README.md
+```
+
+## Como Executar
+
+### Pré-requisitos
+
+1. **Docker** com Compose v2 (`docker compose`) **ou** Python 3.10 local.
+2. Para o agente de IA real: ~6 GB de RAM livres para o `llama3.1:8b` (lento em CPU). O modelo precisa suportar *tool calling* (o `llama3:8b` não suporta). Sem Ollama, o agente roda com `SSI_LLM_BACKEND=mock`.
+
+### Configuração
+
+```bash
+git clone git@github.com:TCC-Eduardo-Sandes-e-Vinicius-Santos/TCC-PoC4-Carteira-SSI-com-Agente-Financeiro.git
+cd TCC-PoC4-Carteira-SSI-com-Agente-Financeiro
+cp .env.example .env
+```
+
+**Opção A - Docker (recomendada):**
+
+```bash
+# Sem IA real (nó Ethereum + app com LLM mock): é o padrão do .env.example
+docker compose up -d --build --wait
+
+# Com IA real:
+# 1) Uma única vez, com internet: baixa llama3.1:8b e nomic-embed-text para o volume do Ollama
+docker compose --profile setup run --rm ollama-pull
+# 2) No .env, descomente juntas as linhas SSI_LLM_BACKEND=ollama e COMPOSE_PROFILES=ia
+docker compose up -d --build --wait
+
+# Logs, parada e reinício do zero
+docker compose logs -f app
+docker compose --profile ia down          # para tudo (o --profile inclui o Ollama)
+docker compose --profile ia down -v       # também apaga a cadeia e a carteira
+```
+
+A interface abre em `http://localhost:8501`. As portas são publicadas apenas em `127.0.0.1`.
+
+- **Partida verificada:** antes do Streamlit, o app roda `python -m ssi_poc4.preflight`, que confere a cadeia e, com `SSI_LLM_BACKEND=ollama`, se o Ollama responde e tem os modelos. Se o perfil `ia` não estiver ativo ou os modelos não tiverem sido baixados, o container sai com a causa e o comando de correção no log (`docker compose logs app`), em vez de subir e falhar depois.
+- **Estado da cadeia:** o Anvil grava o estado no volume `chain-state` a cada 10 s e ao parar, então DIDs, consentimentos e contratos sobrevivem a reinícios e ficam coerentes com a carteira (volume `wallet-data`).
+- **Isolamento:** o Ollama roda só na rede interna, sem acesso à internet, e não publica porta no host.
+- **Contratos:** são compilados durante o build; a imagem de execução recebe só ABI e bytecode, sem o compilador.
+
+**Opção B - Python local (desenvolvimento):**
+
+```bash
+python3.10 -m venv venv
+source venv/bin/activate            # Windows: venv\Scripts\activate
+pip install -r requirements-dev.txt   # dependências travadas (lock)
+pip install --no-deps -e .            # o pacote ssi_poc4, em modo editável
+
+docker compose up -d --wait chain     # nó Ethereum em 127.0.0.1:8545
+python -m ssi_poc4.chain.compile      # contratos -> build/contracts/
+```
+
+Para o LLM real na Opção B, instale o Ollama no próprio computador (`ollama pull llama3.1:8b`) ou exponha o do Compose com `docker compose -f docker-compose.yml -f docker-compose.ollama-host.yml --profile ia up -d ollama`. Esse override dá ao container do Ollama acesso à internet; por isso não é o padrão.
+
+O código é importado sempre como pacote (`from ssi_poc4.identity import ...`, `python -m ssi_poc4.incident.drill`), nunca via `src.`.
+
+### Executando os Testes
+
+```bash
+pytest -m "not llm"                       # sem Ollama real (é o que roda no CI)
+pytest -m llm                             # com Ollama rodando (testes do agente real)
+docker compose --profile test run --rm tests    # o mesmo, dentro do Docker
+```
+
+Cada arquivo de teste corresponde a uma propriedade da SSI ou a um *softgoal* do SIG, e serve de evidência no capítulo de validação do TCC.
+
+### Integração Contínua
+
+O workflow `.github/workflows/ci.yml` roda em todo *push* e *pull request*, e semanalmente para o job de segurança:
+
+| Job        | O que verifica                                                                                                            |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `lint`     | `ruff check` e `ruff format --check`                                                                                      |
+| `test`     | Testes dos épicos e de conformidade (PPSI) com cobertura; nó `eth-tester`, LLM *mock*                                     |
+| `security` | `pip-audit` no lock (exceções justificadas em `security/pip-audit-ignore.txt`) e `bandit` (severidade alta falha o build) |
+| `docker`   | Valida o Compose, constrói as imagens, confirma usuário não-root, imports e ausência do solc no runtime, sobe `chain` + `app` de ponta a ponta e verifica que o estado do Anvil sobrevive a um reinício |
+
+### Dependências
+
+| Arquivo                                        | Uso                                                     |
+| ---------------------------------------------- | ------------------------------------------------------- |
+| `requirements.in` / `requirements.txt`         | Execução (alto nível / lock compilado para Python 3.10) |
+| `requirements-dev.in` / `requirements-dev.txt` | Testes, lint, segurança e notebooks                     |
+| `pyproject.toml`                               | Pacote `ssi_poc4`; lê as dependências do `requirements.in` |
+
+O `requirements.in` é a fonte única das dependências de execução: o `pyproject.toml` o lê como `dependencies`, e os locks (`.txt`) fixam as versões exatas. Para atualizar, rode os dois comandos, nesta ordem:
+
+```bash
+scripts/atualizar-locks.sh             # uv pip compile dos dois locks, com --generate-hashes
+```
+
+Com hashes no lock, o `pip install -r` passa a exigi-los automaticamente (no Docker e no CI). As imagens base do Docker são fixadas por digest com `scripts/fixar-imagens.sh --gravar`.
+
+### Executando a Prova de Conceito
+
+```bash
+streamlit run app/streamlit_app.py
+```
+
+**Teste prático (roteiro):**
+1. Na aba **Carteira**, crie a identidade (DID) e proteja-a com senha e TOTP.
+2. Na aba **Banco**, emita a credencial KYC para o DID do titular.
+3. Na aba **Fintech**, solicite `renda_faixa` e `maior_de_18` para "análise de crédito, 30 dias".
+4. Na aba **Carteira**, aprove o pedido: apenas esses dois atributos serão revelados.
+5. No chat do agente, envie *"Meu CPF é 123.456.789-09, posso pedir crédito?"*: o LLM receberá apenas `<CPF_1>`. Peça uma informação que não foi consentida e o agente deverá negar o acesso.
+
+---
+
+## Conformidade e iPriv (PPSI 2.0)
+
+Uma das métricas de avaliação desta PoC é o **iPriv** do PPSI 2.0, já aplicado às PoC2 (0,47) e PoC3 (0,55). Aqui, a conformidade é tratada como **requisito de projeto**: as metas de NIM foram definidas antes da implementação e cada uma é sustentada por funcionalidade, teste ou documento acoplado ao código.
+
+- **Escopo:** 19 medidas dos Controles 19, 20, 23 e 25 (mesmo critério das PoC2 e PoC3, para comparabilidade). Os Controles 21, 22 e 24 ficam fora por falta de Encarregado, operadores contratados e transferência internacional.
+- **Maiores ganhos esperados:** gestão de incidentes (20.1), RIPD (23.3), eliminação de dados (23.7), registro das operações (19.2 e 19.4), aviso de privacidade (25.6) e retificação (25.5).
+- **Meta de projeto:** iPriv ≈ 0,82; **piso** com documentos prontos e evidência parcial ≈ 0,63. São metas, não notas: o NIM final é atribuído por inspeção do que existir no repositório.
+- **Detalhes:** `docs/conformidade/ppsi-priorizacao.md`.
+
+## Limitações Assumidas
+
+- **Provabilidade parcial:** só é possível provar o que o emissor previu na emissão (ex.: `maior_de_18`, faixas de renda). Não há prova de conhecimento zero (ZKP) nesta PoC.
+- **Pseudonimização, não anonimização:** DIDs, hashes de consentimento e guardiões registrados na cadeia são pseudônimos e podem permitir correlação. Consentimento e auditoria são enviados por *relayer* para que o endereço do titular não apareça como remetente, mas as operações do `DIDRegistry` partem do titular e os horários são públicos.
+- **Interoperabilidade parcial:** o DID usa a sintaxe `did:ethr` e a credencial segue o modelo W3C VC 2.0 e a regra de *disclosures* do SD-JWT, mas o registro de DID (com guardiões e *timelock*) e o envelope/prova são próprios. Resolvers `did:ethr` e verificadores de terceiros não aceitam essas credenciais sem adaptação; o caminho de evolução é o SD-JWT VC (ver `docs/arquitetura.md`).
+- **TOTP não protege o arquivo:** o TOTP é verificado pela aplicação, mas não entra na derivação da chave. Contra a cópia do arquivo da carteira, a proteção é a senha (com scrypt).
+- **Recuperação social:** pressupõe maioria honesta de guardiões. O *timelock* protege contra roubo de chave, mas não contra conluio dos guardiões.
+- **Sem eliminação on-chain:** por isso nenhum dado pessoal é gravado na cadeia; o direito de eliminação (LGPD, Art. 18) é exercido localmente, na carteira.
+- **Detecção de PII:** depende de regras com validação e do desempenho do LLM, sujeita a falsos negativos.
+- **Ambiente de teste:** a cadeia é local e não substitui uma rede pública ou permissionada em produção.
+- **Controle 24 fora do iPriv:** a fintech é um ator simulado no mesmo ambiente; o compartilhamento titular → fintech é declarado como limitação.
+- **Papéis simulados:** RIPD, registro de operações e plano de incidentes são exercícios técnicos, sem controlador ou titulares reais, e não substituem parecer jurídico.
+- **Python 3.10:** a versão chega ao fim de suporte em outubro de 2026.
