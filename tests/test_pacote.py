@@ -11,7 +11,7 @@ from importlib.metadata import version
 import pytest
 
 import ssi_poc4
-from ssi_poc4 import paths
+from src.ssi_poc4 import paths
 
 SUBPACOTES = [
     "identity",
