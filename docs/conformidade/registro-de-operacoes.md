@@ -15,10 +15,10 @@ Este registro descreve cada operação de tratamento de dados pessoais da PoC4, 
 | **Titular**                          | Cliente do banco, dono da carteira. Os dados da carteira ficam sob controle exclusivo dele, em seu dispositivo                                                                                  |
 | **Controlador (simulado) - Banco**   | Emite a credencial a partir do próprio cadastro (KYC)                                                                                                                                           |
 | **Controlador (simulado) - Fintech** | Recebe atributos consentidos para uma finalidade e prazo                                                                                                                                        |
-| **Operadores**                       | **Nenhum.** O LLM (`llama3:8b` via Ollama), o ChromaDB e o nó Ethereum rodam localmente, sem prestador terceiro                                                                                 |
+| **Operadores**                       | **Nenhum.** O LLM (`llama3.1:8b` via Ollama), o ChromaDB e o nó Ethereum rodam localmente, sem prestador terceiro                                                                                 |
 | **Contratos/instrumentos**           | Não aplicável (sem operadores nem agentes externos)                                                                                                                                             |
 | **Compartilhamentos**                | Único fluxo: titular → fintech, com recibo de consentimento assinado, finalidade e validade. Não há compartilhamento com terceiros                                                              |
-| **Transferência internacional**      | **Nenhuma.** Nenhuma chamada a API externa; Ollama em `localhost:11434`                                                                                                                         |
+| **Transferência internacional**      | **Nenhuma.** Nenhuma chamada a API externa; Ollama local, em rede Docker interna sem saída para a internet                                                                                                                         |
 | **Abrangência geográfica**           | Ambiente local de desenvolvimento (host e rede Docker), sem tráfego para fora da máquina/rede local                                                                                             |
 | **Nota sobre a carteira**            | Tratamento feito pela própria pessoa natural, em seu dispositivo, para uso particular; a LGPD (art. 4º, I) pode afastar sua aplicação. Por prudência, a PoC o trata como se a LGPD se aplicasse |
 
@@ -76,7 +76,7 @@ Cada operação indica: fonte, finalidade e hipótese legal (análise simulada, 
 - **Finalidade:** autorizar o compartilhamento de atributos específicos, para uma finalidade, a um verificador, por prazo determinado.
 - **Hipótese legal:** consentimento (art. 7º, I).
 - **Dados:** DID do titular e do verificador, nomes dos atributos, finalidade, validade, nonce, versão do aviso de privacidade, assinatura.
-- **Software:** `consent/`, `ConsentRegistry`.
+- **Software:** `consent/`, `ConsentRegistry`. A transação é enviada pelo verificador (*relayer*) com a autorização do titular assinada (EIP-712), sem o endereço do titular como remetente.
 - **Retenção:** recibo local por 12 meses após expirar (configurável), hash na cadeia permanente. **Descarte:** revogação registrada na cadeia; expurgo local após o prazo (US25).
 
 ### OP-04 - Apresentação e verificação pela fintech
@@ -102,7 +102,7 @@ Cada operação indica: fonte, finalidade e hipótese legal (análise simulada, 
 - **Finalidade:** atender o titular sobre produtos e regras de crédito, usando seus atributos apenas com consentimento.
 - **Hipótese legal:** consentimento (art. 7º, I) para uso de atributos; sem decisão automatizada de crédito.
 - **Dados:** texto livre (pode conter PII), tokens, *vault* local, atributos mínimos devolvidos pela ferramenta.
-- **Software:** LangChain, Ollama (`llama3:8b`), ChromaDB, `agent/pii_detector.py`, `agent/token_vault.py`.
+- **Software:** LangChain, Ollama (`llama3.1:8b`), ChromaDB, `agent/pii_detector.py`, `agent/token_vault.py`.
 - **Fluxo:** detecção de PII → tokenização → prompt tokenizado + RAG → LLM → eventual `solicitar_atributo` (checa consentimento) → resposta → detokenização local.
 - **Retenção:** histórico **não persistido** por padrão; *vault* expira ao fim da sessão. **Descarte:** encerramento da sessão.
 

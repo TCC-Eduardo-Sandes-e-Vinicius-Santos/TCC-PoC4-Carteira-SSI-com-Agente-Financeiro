@@ -45,7 +45,7 @@ Ver o inventário completo na seção 2 do `registro-de-operacoes.md`. Em sínte
 
 ## 6. Medidas de Segurança
 
-AES-256-GCM e scrypt para a carteira e o *vault*; secp256k1 para chaves e assinaturas; MFA (senha + TOTP); recuperação social de chave com limiar de guardiões; revogação de credenciais e consentimentos na cadeia; *challenge* contra *replay*; dados pessoais fora da cadeia; LLM e RAG locais; módulo de resposta a incidentes (`gestao-de-incidentes.md`); CI com testes de propriedades, `pip-audit` e `bandit`. **Lacuna declarada:** a demonstração roda sem TLS, em ambiente local isolado.
+AES-256-GCM e scrypt para a carteira e o *vault*; secp256k1 para chaves e assinaturas; MFA (senha + TOTP, este como controle de interface, sem efeito contra cópia do arquivo); recuperação social de chave com limiar de guardiões e *timelock* nas operações do dono; revogação de credenciais e consentimentos na cadeia; *challenge* contra *replay*; dados pessoais fora da cadeia; LLM e RAG locais; módulo de resposta a incidentes (`gestao-de-incidentes.md`); CI com testes de propriedades, `pip-audit` e `bandit`. **Lacuna declarada:** a demonstração roda sem TLS, em ambiente local isolado.
 
 ## 7. Análise de Riscos e Salvaguardas
 
@@ -53,12 +53,12 @@ AES-256-GCM e scrypt para a carteira e o *vault*; secp256k1 para chaves e assina
 
 | ID  | Risco                                                                    | P   | I   | Nível     | Salvaguarda                                                                                                      | Residual                         |
 | --- | ------------------------------------------------------------------------ | --- | --- | --------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| R01 | Perda ou roubo da chave privada do titular                               | 2   | 3   | Alto (6)  | Recuperação social, desativação do DID, MFA, cifra da carteira, plano de incidentes                              | Médio                            |
-| R02 | Correlação de atividades pelo DID persistente e por hashes na cadeia     | 3   | 2   | Alto (6)  | Dados pessoais fora da cadeia, hashes com sal, emissor descarta sais, minimização de metadados                   | Médio (limite estrutural da SSI) |
+| R01 | Perda ou roubo da chave privada do titular                               | 2   | 3   | Alto (6)  | Recuperação social com limiar; operações do dono com *timelock* e veto dos guardiões; recuperação que o dono não cancela; desativação do DID; plano de incidentes | Médio (conluio de guardiões)     |
+| R02 | Correlação de atividades pelo DID persistente, por hashes e pelo remetente e horário das transações na cadeia | 3   | 2   | Alto (6)  | Dados pessoais fora da cadeia, hashes com sal, emissor descarta sais, minimização de metadados; consentimento e auditoria enviados por *relayer* (verificador) com autorização EIP-712, sem o endereço do titular como remetente | Médio (limite estrutural da SSI; operações do `DIDRegistry` ainda partem do titular) |
 | R03 | PII em claro chega ao LLM por falso negativo da detecção                 | 2   | 2   | Médio (4) | Detecção determinística + validação de dígito verificador, tokenização, LLM local, medição no experimento (US19) | Baixo                            |
 | R04 | Injeção de prompt induz o agente a contornar o consentimento             | 2   | 3   | Alto (6)  | Verificação do consentimento **na ferramenta**, fora do LLM; negação por padrão; teste de injeção                | Baixo                            |
 | R05 | Verificador retém dados além do consentimento                            | 2   | 2   | Médio (4) | Validade do consentimento e expurgo no verificador simulado; auditoria                                           | Médio (controle fora do titular) |
-| R06 | Roubo do arquivo da carteira                                             | 2   | 3   | Alto (6)  | AES-256-GCM, scrypt, TOTP                                                                                        | Baixo                            |
+| R06 | Roubo do arquivo da carteira                                             | 2   | 3   | Alto (6)  | AES-256-GCM; scrypt com parâmetros fortes; política mínima de senha. O TOTP **não** mitiga: o ataque é offline, contra a senha | Médio (depende da força da senha) |
 | R07 | Imutabilidade da cadeia impede eliminação                                | 3   | 2   | Alto (6)  | Nada pessoal on-chain; sais destruídos na eliminação tornam hashes não correlacionáveis                          | Baixo                            |
 | R08 | Dado incorreto no cadastro gera decisão injusta ao titular               | 2   | 3   | Alto (6)  | Retificação por reemissão (US21), validações automáticas, acesso do titular aos atributos (US24)                 | Baixo                            |
 | R09 | Viés: detecção de PII ou atendimento varia por formato, nome ou contexto | 2   | 2   | Médio (4) | Agente não decide crédito; auditoria ativa por formato (US27)                                                    | Baixo                            |
@@ -73,7 +73,7 @@ Não realizada: não há titulares reais. Para uso real, seria necessário ouvir
 
 ## 9. Conclusão
 
-Com as salvaguardas previstas, os riscos residuais ficam entre baixo e médio. Os dois riscos que permanecem médios (R02 e R05) decorrem, respectivamente, do identificador persistente próprio da SSI e do fato de o controle sobre o verificador estar fora do alcance técnico do titular. Recomenda-se prosseguir, **condicionado** à implementação e à verificação por teste das salvaguardas de R01, R04, R07, R08 e R12.
+Com as salvaguardas previstas, os riscos residuais ficam entre baixo e médio. Os riscos que permanecem médios são R01 (conluio da maioria dos guardiões, premissa de toda recuperação por limiar), R02 (identificador persistente próprio da SSI), R05 (o controle sobre o verificador está fora do alcance técnico do titular) e R06 (a proteção do arquivo copiado depende só da força da senha). Recomenda-se prosseguir, **condicionado** à implementação e à verificação por teste das salvaguardas de R01, R04, R07, R08 e R12.
 
 ## 10. Revisão e Histórico
 

@@ -66,7 +66,7 @@ Tudo é feito gratuitamente, direto na carteira.
 | Confirmar que tratamos dados e acessá-los     | "Meus dados"                                         |
 | Corrigir dados incorretos                     | "Solicitar correção" (o banco emite nova credencial) |
 | Eliminar dados e sua identidade               | "Excluir identidade"                                 |
-| Levar seus dados para outro serviço           | "Exportar" (formato W3C estruturado)                 |
+| Levar seus dados para outro serviço           | "Exportar" (JSON no modelo W3C)                 |
 | Saber com quem compartilhamos                 | "Histórico de acessos"                               |
 | Retirar um consentimento                      | "Revogar" em cada consentimento                      |
 | Saber que pode não consentir e o que acontece | Em cada pedido, antes de aprovar                     |
@@ -75,7 +75,7 @@ Para revisar uma decisão automatizada ou fazer reclamação, use o contato acim
 
 ## 9. Segurança
 
-Sua carteira é cifrada (AES-256-GCM) e protegida por senha e código temporário (TOTP). Mantemos um plano de resposta a incidentes e, se houver risco ou dano relevante, você será avisado em linguagem clara. **Limitação da demonstração:** o ambiente roda localmente, sem TLS.
+Sua carteira é cifrada (AES-256-GCM) com uma chave derivada da sua senha, e a aplicação também pede um código temporário (TOTP) para abri-la. **Importante:** se alguém copiar o arquivo da carteira, o código temporário não ajuda; só a sua senha protege o arquivo. Por isso, use uma senha longa e exclusiva. Mantemos um plano de resposta a incidentes e, se houver risco ou dano relevante, você será avisado em linguagem clara. **Limitação da demonstração:** o ambiente roda localmente, sem TLS.
 
 ## 10. Menores de idade
 

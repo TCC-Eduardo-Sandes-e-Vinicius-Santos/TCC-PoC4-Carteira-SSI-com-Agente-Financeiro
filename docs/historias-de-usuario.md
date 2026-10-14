@@ -87,9 +87,12 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 #### Critérios de Aceitação
 
 [ ] O titular deve poder rotacionar a chave mantendo o mesmo DID.
-[ ] Com guardiões configurados, o dono deve mudar quando o número de votos distintos atingir o limiar (ex.: 2 de 3); 1 voto não basta.
+[ ] Com guardiões configurados, a troca de dono deve ser agendada quando o número de votos distintos atingir o limiar (ex.: 2 de 3) e só ser executada após `RECOVERY_DELAY`; 1 voto não basta.
 [ ] Voto repetido do mesmo guardião deve ser rejeitado.
 [ ] Alterar a lista de guardiões deve invalidar votos pendentes.
+[ ] Troca de dono e de guardiões pelo dono devem ser agendadas (`OWNER_DELAY`) e poder ser vetadas pelo limiar de guardiões; executar antes do prazo deve reverter.
+[ ] Com recuperação agendada, operações pendentes do dono devem ser canceladas e novas devem reverter; o dono não pode cancelar a recuperação.
+[ ] O dono não pode ser guardião de si mesmo.
 [ ] A identidade só deve ser encerrada por ação do titular (`deactivate`).
 
 ---
@@ -116,8 +119,9 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] A credencial deve seguir o formato W3C VC (`@context`, `type`, `issuer`, `holder`, datas e `proof`).
-[ ] Cada atributo deve virar uma *disclosure* `{salt, nome, valor}` com salt aleatório de 16 bytes; a credencial contém apenas os hashes.
+[ ] A credencial deve seguir o modelo W3C VC 2.0 (`@context` v2, `type`, `issuer`, `holder`, `validFrom`, `validUntil` e `proof`).
+[ ] Cada atributo deve virar uma *disclosure* `[salt, nome, valor]` (array JSON em base64url, salt aleatório de 16 bytes); a credencial contém apenas os *digests* `base64url(sha256(disclosure))` em `_sd`, como no SD-JWT.
+[ ] Um teste deve conferir o *digest* contra um vetor de exemplo do SD-JWT (RFC 9901).
 [ ] O hash da credencial deve ser ancorado em `CredentialStatus`.
 [ ] O emissor deve constar no `IssuerRegistry`; credenciais de emissores não registrados devem ser rejeitadas na verificação.
 
@@ -190,12 +194,14 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 ### US12 - Autenticação Multifator da Carteira
 
-**Como** titular, **quero** proteger minha carteira com senha e código temporário **para que** o roubo do arquivo ou da senha isolado não dê acesso às minhas credenciais.
+**Como** titular, **quero** proteger minha carteira com senha e código temporário **para que** quem souber só a minha senha não consiga usar a carteira pela aplicação, e quem copiar o arquivo precise quebrar uma senha forte protegida por scrypt.
 
 #### Critérios de Aceitação
 
 [ ] A abertura da carteira deve exigir senha e TOTP válidos.
 [ ] Tentativas com TOTP incorreto ou expirado devem ser rejeitadas.
+[ ] A criação da carteira deve impor uma política mínima de senha, e a derivação deve usar scrypt com parâmetros de produção (teste com a marca `slow`).
+[ ] A documentação deve declarar que o TOTP é um controle de interface e não protege o arquivo contra ataque offline.
 
 ---
 
@@ -234,7 +240,8 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] O LLM (`llama3:8b`) deve ser servido localmente via Ollama em `localhost:11434`.
+[ ] O LLM (`llama3.1:8b`, ou outro com suporte a *tool calling*) deve ser servido localmente via Ollama.
+[ ] Um teste com a marca `llm` deve confirmar que o modelo configurado aceita a ferramenta `solicitar_atributo` (`bind_tools`).
 [ ] O fluxo do agente não deve realizar requisições HTTP a APIs externas de IA.
 
 ---
@@ -269,7 +276,8 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 #### Critérios de Aceitação
 
 [ ] O repositório deve ser público, com documentação e testes.
-[ ] Credenciais e DIDs devem seguir os padrões W3C VC e `did:ethr`.
+[ ] Credenciais devem seguir o modelo W3C VC 2.0 e a regra de *disclosures* do SD-JWT; DIDs devem usar a sintaxe `did:ethr`.
+[ ] A documentação deve declarar o que **não** é padrão (registro de DID próprio, envelope e tipo de prova) e o caminho para SD-JWT VC.
 [ ] Não devem existir componentes proprietários ou serviços pagos obrigatórios.
 
 ---
@@ -367,7 +375,7 @@ As histórias abaixo tornam implementáveis as medidas de privacidade do PPSI 2.
 
 [ ] A tela "Meus dados" deve listar atributos, credenciais, recibos e histórico de acessos.
 [ ] Deve exibir, por operação, finalidade, forma e prazo de retenção, a partir de `registro-de-operacoes.yaml`.
-[ ] A exportação deve gerar arquivo JSON (W3C VC) e/ou arquivo cifrado da carteira, gratuitamente.
+[ ] A exportação deve gerar arquivo JSON (modelo W3C VC 2.0) e/ou arquivo cifrado da carteira, gratuitamente.
 [ ] Um teste deve confirmar que a exportação contém todos os dados exibidos na tela.
 
 ---

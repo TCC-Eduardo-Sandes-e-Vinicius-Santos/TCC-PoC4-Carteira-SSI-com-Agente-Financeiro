@@ -33,7 +33,7 @@ Este documento descreve o funcionamento interno da PoC: os módulos que a compõ
         │                    │      └──────┬──────────────┘ │
         │                    │             │ HTTP local     │
         │                    │      ┌──────▼──────────────┐ │
-        │                    │      │ Ollama (llama3:8b)  │ │
+        │                    │      │ Ollama (llama3.1:8b)│ │
         │                    │      │ localhost:11434     │ │
         │                    │      └─────────────────────┘ │
         ▼                    ▼                              ▼
@@ -53,9 +53,10 @@ Este documento descreve o funcionamento interno da PoC: os módulos que a compõ
 ### `identity/` - Chaves, DID e Carteira
 
 - `keys.py`: gera o par de chaves **secp256k1** localmente com `eth-account`.
-- `did.py`: deriva o DID `did:ethr:0x<endereço>` a partir da chave pública. Como no ERC-1056, **o DID existe sem nenhuma transação**: o dono padrão é o próprio endereço. Isso atende **Existência** (*Gerar DID Local*, *Autoemitir Identidade*).
+- `did.py`: deriva o DID `did:ethr:0x<endereço>` a partir da chave pública. Como no ERC-1056, **o DID existe sem nenhuma transação**: o dono padrão é o próprio endereço. Isso atende **Existência** (*Gerar DID Local*, *Autoemitir Identidade*). O `DIDRegistry` da PoC é inspirado no ERC-1056, mas **não é** o registro canônico (tem guardiões e operações com atraso); por isso o DID é resolvido pelo `chain/client.py`, e não por resolvers `did:ethr` de terceiros (ver "Interoperabilidade").
 - `wallet_store.py`: guarda chave privada, *disclosures* das credenciais e o *vault* de tokens em arquivo local cifrado com **AES-256-GCM**, com chave derivada da senha por **scrypt**. Atende **Controle** (*Armazenar Dados Localmente*, *Acessar via Chaves Privadas*) e **Portabilidade** (exportação e importação do arquivo cifrado).
 - **Autenticação multifator:** abertura da carteira com senha + TOTP (`pyotp`) (*Autenticar por Multifator*).
+- **Limite do TOTP (controle de interface, não criptográfico):** o código TOTP é checado pela aplicação antes de liberar a carteira, mas o segredo TOTP precisa estar disponível *antes* de decifrar o arquivo e, por isso, não participa da derivação da chave. Quem copiar o arquivo da carteira faz ataque offline só contra a senha. A defesa contra roubo do arquivo é a senha forte (política mínima na criação) e o custo do scrypt (parâmetros de produção, ex.: N = 2^17, r = 8, p = 1, testados com a marca `slow`). O TOTP protege apenas o uso da carteira pela interface (ex.: dispositivo desbloqueado nas mãos de terceiros).
 
 ### `chain/` - Cliente Ethereum
 
@@ -74,36 +75,37 @@ Este documento descreve o funcionamento interno da PoC: os módulos que a compõ
 
 **Decisões relevantes do `DIDRegistry`:**
 
-- Rotação de dono (`changeOwner`) e desativação (`deactivate`) apenas pelo dono atual.
-- **Recuperação social:** o titular define guardiões e um limiar; quando o número de votos distintos para o mesmo novo dono atinge o limiar, o dono é trocado. Cada mudança incrementa uma `version`, o que invalida votos pendentes. Isso responde à limitação de perda de chave que o artigo de van Bokkem et al. aponta para soluções em blockchain.
-- A lista de guardiões é pública (endereços pseudônimos), o que é registrado como limitação.
-- **Melhorias previstas:** *timelock* na recuperação e impedimento de o dono ser guardião de si mesmo.
+- **Operações do dono com atraso (*timelock*):** troca de dono e de guardiões são **agendadas** (`OWNER_DELAY`, ex.: 48 h) e podem ser vetadas pelo limiar de guardiões durante a janela. Desativação (`deactivate`) é imediata e só do dono.
+- **Recuperação social:** o titular define guardiões e um limiar; quando votos distintos para o mesmo novo dono atingem o limiar, a troca é agendada (`RECOVERY_DELAY`, ex.: 24 h), cancela operações pendentes do dono e bloqueia novas até ser executada. O dono **não** pode cancelar a recuperação (senão quem roubou a chave também poderia). Cada mudança incrementa uma `version`, o que invalida votos pendentes. O dono não pode ser guardião de si mesmo.
+- **Por que o atraso:** sem ele, a recuperação resolve a **perda** da chave, mas não o **roubo**: quem tem a chave troca o dono ou os guardiões antes de os guardiões reagirem. Com ele, os guardiões têm a janela para vetar a operação do atacante e agendar a recuperação. Isso responde à limitação de perda de chave que o artigo de van Bokkem et al. aponta para soluções em blockchain.
+- **Risco residual:** conluio da maioria dos guardiões. O titular vê a recuperação agendada e pode, em último caso, desativar o DID. A lista de guardiões é pública (endereços pseudônimos), o que é registrado como limitação. Especificação completa em `contracts/README.md`.
 
 ### `credentials/` - Credencial Verificável com Divulgação Seletiva
 
-Formato inspirado no W3C Verifiable Credentials com divulgação seletiva no estilo SD-JWT.
+Estrutura no modelo **W3C Verifiable Credentials Data Model 2.0**, com divulgação seletiva **no estilo SD-JWT** (mesma regra de *digest* das *disclosures*). O envelope e a prova são **próprios da PoC**: a credencial não é um SD-JWT VC nem usa uma suíte de prova registrada (ver "Interoperabilidade").
 
 ```json
 {
-  "@context": ["https://www.w3.org/2018/credentials/v1"],
+  "@context": ["https://www.w3.org/ns/credentials/v2"],
   "type": ["VerifiableCredential", "KYCFinanceiroCredential"],
   "id": "urn:uuid:7c1e...",
   "issuer": "did:ethr:0xBANCO...",
   "holder": "did:ethr:0xTITULAR...",
-  "issuanceDate": "2026-10-11T12:00:00Z",
-  "expirationDate": "2027-10-11T12:00:00Z",
-  "claimHashes": ["0x9f..", "0x1a..", "0xc4.."],
+  "validFrom": "2026-10-11T12:00:00Z",
+  "validUntil": "2027-10-11T12:00:00Z",
+  "_sd_alg": "sha-256",
+  "_sd": ["9f8C...", "1aQx...", "c4Lw..."],
   "proof": {
-    "type": "EcdsaSecp256k1Signature",
+    "type": "PoC4Secp256k1Signature2026",
     "verificationMethod": "did:ethr:0xBANCO...#owner",
     "signature": "0x..."
   }
 }
 ```
 
-- **Hash do claim:** `sha256(salt || nome || valor_canonico)`, com salt aleatório de 16 bytes por atributo. A lista de hashes é ordenada, para não revelar a ordem dos atributos.
+- **Disclosure e digest (regra do SD-JWT, RFC 9901):** cada atributo vira o array JSON `[salt, nome, valor]`, com salt aleatório de 16 bytes em base64url; a *disclosure* é esse JSON (UTF-8) em base64url e o *digest* é `base64url(sha256(disclosure))`. A codificação em array JSON elimina a ambiguidade da concatenação simples (`salt || nome || valor`, em que fronteiras diferentes podem gerar a mesma sequência de bytes). A lista `_sd` é ordenada, para não revelar a ordem dos atributos.
 - **Disclosures:** `{salt, nome, valor}` entregues apenas ao titular e guardadas na carteira.
-- **Assinatura:** o emissor assina o hash da credencial canonicalizada com secp256k1.
+- **Assinatura:** o emissor assina o hash da credencial canonicalizada (JSON com chaves ordenadas, RFC 8785) com secp256k1. O tipo `PoC4Secp256k1Signature2026` é **próprio**, declarado como tal para não sugerir conformidade com uma suíte registrada.
 - **Âncora on-chain:** apenas o hash da credencial, em `CredentialStatus`, para revogação.
 
 | Claim                 | Tipo                                           | Observação                                                                                                                         |
@@ -122,13 +124,14 @@ Formato inspirado no W3C Verifiable Credentials com divulgação seletiva no est
 1. A assinatura do emissor é válida.
 2. O emissor consta no `IssuerRegistry`.
 3. A credencial não expirou nem foi revogada.
-4. O hash de cada *disclosure* recebida está em `claimHashes`.
+4. O *digest* de cada *disclosure* recebida está em `_sd`.
 5. Há consentimento vigente em `ConsentRegistry` para aquela finalidade.
 6. A assinatura do titular sobre o *challenge* é válida e o DID do titular está ativo.
 
 ### `consent/` - Consentimento e Auditoria
 
 - **Recibo de consentimento:** JSON com DID do titular, DID do verificador, atributos, finalidade, validade e nonce, assinado com a chave do titular. Apenas o hash vai ao `ConsentRegistry` (*Assinar Permissões*).
+- **Quem envia a transação:** o registro do consentimento e dos eventos de auditoria é enviado por um *relayer* (o verificador, que tem interesse no registro), com a autorização do titular assinada fora da cadeia (EIP-712). Assim o endereço do titular não aparece como remetente, o que reduz a ligação entre o DID e o horário de cada ação. Só as operações do `DIDRegistry` partem do endereço do titular.
 - **Revogação:** o titular registra a revogação na cadeia; o verificador e o agente passam a negar acesso.
 - **Auditoria:** cada acesso a atributo gera um evento cujo hash é gravado no `AuditLog`; o detalhe fica no histórico local da carteira, exibido ao titular (**Acesso**).
 
@@ -140,9 +143,25 @@ Implementa *Minimizar com Agente de IA*, *Atribuir Token* e *Fazer Filtragem Loc
 2. **`token_vault.py`:** substitui cada PII por um token (`<CPF_1>`) e guarda o mapeamento em *vault* cifrado com AES-GCM, local ao titular. A detokenização ocorre apenas na saída, dentro da carteira.
 3. **`rag.py`:** ChromaDB com documentos públicos (produtos, política de crédito, FAQ). Nenhum dado do cliente é indexado.
 4. **`tools.py`:** `solicitar_atributo(nome, finalidade)` consulta o `ConsentRegistry` e só então libera o atributo, ainda assim em forma tokenizada ou faixa. Sem consentimento vigente, retorna negação.
-5. **Inferência:** `llama3:8b` via Ollama em `localhost:11434` (LangChain), com `temperature` baixa. Nenhuma chamada a API externa.
+5. **Inferência:** `llama3.1:8b` via Ollama (LangChain `ChatOllama`), com `temperature` baixa. Nenhuma chamada a API externa. **O modelo precisa suportar *tool calling*** no Ollama, porque `solicitar_atributo` é exposta via `bind_tools`; o `llama3:8b` não suporta e falha com "does not support tools". Alternativas equivalentes: `qwen2.5:7b`, `llama3.2:3b` (mais leve). Um teste com a marca `llm` verifica que o modelo configurado aceita ferramentas.
 
 **Fluxo de uma mensagem:** texto do titular → `pii_detector` → `token_vault` → prompt tokenizado + contexto RAG → LLM → eventual chamada de ferramenta (checa consentimento) → resposta → detokenização local → exibição.
+
+---
+
+## Interoperabilidade: o que é padrão e o que não é
+
+A propriedade **Interoperabilidade** é atendida de forma **parcial**, e o texto do TCC deve refletir isso:
+
+| Elemento                     | Situação na PoC                                                                 | Padrão? |
+| ---------------------------- | ------------------------------------------------------------------------------- | ------- |
+| Sintaxe do DID               | `did:ethr:0x<endereço>`                                                          | Sim     |
+| Resolução do DID             | Registro próprio (`DIDRegistry` com guardiões e *timelock*), resolvido pelo cliente da PoC | Não     |
+| Modelo de dados da credencial | Campos do W3C VC Data Model 2.0 (`@context` v2, `validFrom`, `validUntil`)       | Sim     |
+| Divulgação seletiva          | *Disclosures* e *digests* na regra do SD-JWT (RFC 9901)                          | Sim     |
+| Envelope e prova             | JSON assinado com secp256k1, tipo de prova próprio                              | Não     |
+
+**Caminho de evolução:** emitir a credencial como **SD-JWT VC** (IETF), com `ES256K` sobre a mesma chave secp256k1. Como as *disclosures* já seguem a regra do SD-JWT, a mudança fica no envelope (JWT em vez de JSON + `proof`). A resolução por resolvers `did:ethr` de terceiros exigiria usar o `EthereumDIDRegistry` canônico e mover a recuperação para um contrato que seja o dono do DID.
 
 ---
 
@@ -178,7 +197,7 @@ Para que o índice iPriv resulte do projeto, a arquitetura inclui mecanismos que
 | Fazer Filtragem Local / Coleta Seletiva                                                       | `pii_detector` antes do prompt; pedidos por finalidade       |
 | Aplicar AES                                                                                   | AES-GCM na carteira e no *vault*                             |
 | Aplicar ECC                                                                                   | secp256k1 em chaves e assinaturas                            |
-| Autenticar por Multifator                                                                     | Senha + TOTP                                                 |
+| Autenticar por Multifator                                                                     | Senha + TOTP (controle de interface; ver limite em `identity/`) |
 | Implementar RBAC                                                                              | Papéis titular, emissor e verificador                        |
 | Auditoria                                                                                     | `AuditLog` on-chain + histórico local                        |
 | Fazer Backup / Replicar Dados                                                                 | Exportação cifrada da carteira; estado replicado pela cadeia |
@@ -186,7 +205,7 @@ Para que o índice iPriv resulte do projeto, a arquitetura inclui mecanismos que
 | Armazenar Dados Localmente / Acessar via Chaves Privadas                                      | `wallet_store.py`                                            |
 | Assinar Permissões                                                                            | Recibo de consentimento                                      |
 | Implementar Mecanismo de Verificação                                                          | `verifier.py`                                                |
-| Exportar Identidade Estruturada                                                               | Credencial no formato W3C VC                                 |
+| Exportar Identidade Estruturada                                                               | Credencial JSON no modelo W3C VC 2.0 (envelope próprio)      |
 | Abrir Código-Fonte / Explicar Funcionamento / Ser Gratuito / Possuir Arquitetura Independente | Repositório público e esta documentação                      |
 
 Fora do escopo desta PoC (nós OR do SIG): k-anonimato, l-diversidade, t-proximidade e perturbação (cobertos na PoC1); TLS (a demonstração roda em ambiente local, ver Limitações); criptografia assimétrica de dados e homomórfica.
@@ -197,14 +216,16 @@ Fora do escopo desta PoC (nós OR do SIG): k-anonimato, l-diversidade, t-proximi
 
 | Ameaça                               | Mitigação atual                                                 | Limitação conhecida                                                              |
 | ------------------------------------ | --------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Perda da chave privada do titular    | Recuperação social por guardiões; exportação cifrada            | Guardiões são públicos e pseudônimos; sem *timelock* na versão inicial           |
+| Perda da chave privada do titular    | Recuperação social por guardiões; exportação cifrada            | Guardiões são públicos e pseudônimos                                             |
+| Roubo da chave privada do titular    | Operações do dono com *timelock* e veto dos guardiões; recuperação que bloqueia o dono | Conluio da maioria dos guardiões; janela de atraso exige reação do titular/guardiões |
 | Dado pessoal exposto na cadeia       | Apenas DIDs, hashes e status; teste varre eventos e *storage*   | Hashes ligados a um DID são pseudonimização, não anonimização                    |
 | Correlação entre apresentações       | Divulgação seletiva e *challenge* por sessão                    | O DID é um identificador estável; não há DID por relação                         |
+| Correlação pelo remetente on-chain   | Consentimento e auditoria enviados por *relayer* com autorização EIP-712 | Operações do `DIDRegistry` ainda partem do endereço do titular; horários são públicos |
 | *Replay* de apresentação             | *Challenge* assinado pelo titular                               | Depende de o verificador gerar nonces únicos                                     |
 | Emissor malicioso ou comprometido    | `IssuerRegistry` e revogação                                    | A confiança no emissor continua centralizada (Provabilidade parcial)             |
 | Atributos além do que foi consentido | Verificação de consentimento on-chain e na ferramenta do agente | Verificador pode reter o que recebeu; fora do controle técnico                   |
 | Vazamento de PII ao LLM              | Detecção + tokenização antes do prompt                          | Falsos negativos da detecção; injeção de prompt pode tentar induzir a ferramenta |
-| Roubo do arquivo da carteira         | AES-256-GCM, scrypt e TOTP                                      | Senha fraca reduz a proteção                                                     |
+| Roubo do arquivo da carteira         | AES-256-GCM e scrypt com parâmetros fortes; política de senha   | Ataque offline só contra a senha: o TOTP **não** protege este cenário            |
 | Comunicação sem TLS na demonstração  | Ambiente local isolado                                          | Em produção, TLS é obrigatório                                                   |
 
 ---
@@ -217,7 +238,7 @@ Fora do escopo desta PoC (nós OR do SIG): k-anonimato, l-diversidade, t-proximi
 | **web3.py**, **py-solc-x**                | Interação com a cadeia e compilação dos contratos               | Se houver erro de opcode, compilar com `evm_version="paris"` |
 | **eth-account**, **cryptography**         | Chaves secp256k1, assinaturas, AES-GCM, scrypt                  |                                                              |
 | **pyotp**                                 | TOTP para MFA                                                   |                                                              |
-| **Ollama**                                | Serve o `llama3:8b` localmente                                  | Instalação e `ollama pull` separados                         |
+| **Ollama**                                | Serve o `llama3.1:8b` localmente                                | Modelo com suporte a *tool calling*; `ollama pull` separado  |
 | **LangChain**, **ChromaDB**               | Orquestração do agente e RAG                                    | Versões fixadas no `requirements.txt`                        |
 | **Streamlit**                             | Interface (Carteira, Banco, Fintech)                            |                                                              |
 | **Faker**, **Pandas**                     | Dados sintéticos para credenciais e experimento                 | Nenhum dado real é usado                                     |

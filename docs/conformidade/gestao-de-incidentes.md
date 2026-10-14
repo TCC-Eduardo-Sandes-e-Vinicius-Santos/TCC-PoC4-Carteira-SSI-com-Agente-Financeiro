@@ -37,15 +37,15 @@ Incidente de segurança com dados pessoais: evento adverso **confirmado** que vi
 
 | Cenário                                         | Contenção técnica (módulo `incident/`)                                                                                                                                | Recuperação                                                |
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| C1 - Chave do titular comprometida              | Revogar consentimentos vigentes; rotacionar o dono do DID (`changeOwner`) ou iniciar recuperação por guardiões; reemitir credencial ao novo dono e revogar a anterior | Nova chave, nova credencial, novo aceite de consentimentos |
-| C2 - Arquivo da carteira roubado                | Tratar como C1 (a cifra e o TOTP reduzem o risco, mas a chave deve ser rotacionada)                                                                                   | Idem                                                       |
+| C1 - Chave do titular comprometida              | Guardiões vetam operações do dono pendentes (possivelmente do atacante) e agendam a recuperação, que bloqueia o dono até ser executada; revogar consentimentos vigentes; reemitir credencial ao novo dono e revogar a anterior | Nova chave, nova credencial, novo aceite de consentimentos |
+| C2 - Arquivo da carteira roubado                | Tratar como C1: a cifra e o scrypt atrasam o atacante, mas o TOTP não protege o arquivo copiado (ataque offline contra a senha); agendar a troca de dono imediatamente | Idem                                                       |
 | C3 - Verificador retém ou vaza *disclosures*    | Revogar o consentimento; notificar o titular; bloquear o verificador no `IssuerRegistry`/lista de verificadores                                                       | Titular decide nova apresentação                           |
 | C4 - Emissor comprometido                       | Remover o emissor do `IssuerRegistry`; revogar credenciais emitidas por ele                                                                                           | Reemissão por emissor restaurado                           |
 | C5 - PII em claro chega ao LLM (falha de DLP)   | Desativar o modo agente; corrigir *recognizer*; descartar *vault* e sessão                                                                                            | Reexecutar o experimento (US19) antes de reativar          |
-| C6 - Conluio de guardiões                       | Dono legítimo executa `setGuardians` (invalida votos pendentes) ou `deactivate`                                                                                       | Novo DID, nova credencial                                  |
+| C6 - Conluio de guardiões                       | A recuperação agendada fica visível durante `RECOVERY_DELAY`; o dono não pode cancelá-la (por desenho, contra roubo de chave). Último recurso: `deactivate` (impede a tomada, encerra o DID) | Novo DID, nova credencial                                  |
 | C7 - Injeção de prompt contorna o consentimento | Revogar consentimentos afetados; reforçar a checagem na ferramenta; incluir caso no teste                                                                             | Teste de regressão                                         |
 
-**Comando de simulação (alvo):** `python -m src.incident.drill --cenario C1` executa a contenção, gera o registro do incidente e um rascunho de comunicação. O `tests/conformidade/test_simulacao_incidente.py` roda os cenários em `eth-tester`.
+**Comando de simulação (alvo):** `python -m ssi_poc4.incident.drill --cenario C1` executa a contenção, gera o registro do incidente e um rascunho de comunicação. O `tests/conformidade/test_simulacao_incidente.py` roda os cenários em `eth-tester`.
 
 ## 5. Comunicação (LGPD, art. 48; Resolução CD/ANPD nº 15/2024)
 
@@ -56,8 +56,6 @@ Incidente de segurança com dados pessoais: evento adverso **confirmado** que vi
 | Complementação   | Até **20 dias úteis** da comunicação inicial, de forma fundamentada                                                                                      |
 | Registro         | Todo incidente, **comunicado ou não**, deve ser registrado e mantido por no mínimo **5 anos**                                                            |
 | Canal            | ANPD: formulário eletrônico de Comunicação de Incidente de Segurança (CIS). Titular: linguagem simples, por canal direto                                 |
-
-> Conferir o texto vigente da Resolução antes de qualquer uso real, em especial art. 4º (critérios de gravidade), art. 6º (prazo) e art. 10 (registro).
 
 **Modelo de comunicação ao titular (rascunho):**
 

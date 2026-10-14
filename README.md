@@ -24,11 +24,11 @@ A interface Streamlit (abas Carteira, Banco e Fintech) é construída de forma i
 
 ## Objetivos da PoC
 
-1. **Identidade Autossoberana:** implementar as onze propriedades da SSI (Existência, Controle, Acesso, Transparência, Persistência, Portabilidade, Interoperabilidade, Consentimento, Minimalização, Proteção e Provabilidade), sendo a Provabilidade atendida de forma parcial (ver Limitações).
+1. **Identidade Autossoberana:** implementar as onze propriedades da SSI (Existência, Controle, Acesso, Transparência, Persistência, Portabilidade, Interoperabilidade, Consentimento, Minimalização, Proteção e Provabilidade), sendo a Provabilidade e a Interoperabilidade atendidas de forma parcial (ver Limitações).
 2. **Blockchain:** utilizar um contrato Solidity em Ethereum local para registro de DIDs (com rotação de chave e recuperação social), emissores confiáveis, status de revogação de credenciais, recibos de consentimento e trilha de auditoria, **sem armazenar dado pessoal na cadeia**.
 3. **Minimização [Dados] via divulgação seletiva:** permitir que o titular revele somente os atributos necessários à finalidade (ex.: faixa de renda em vez de renda exata), por meio de hashes com sal por atributo.
-4. **Minimização [Dados] e Atribuir Token via Agente de IA:** utilizar um LLM local (`llama3:8b` via Ollama) como agente de atendimento, protegido por um pipeline que detecta PII, a substitui por tokens reversíveis apenas na máquina do titular e libera atributos somente mediante consentimento vigente.
-5. **Segurança [Dados]:** cifrar dados em repouso (carteira e *vault*) com AES-256-GCM, usar ECC (secp256k1) para chaves e assinaturas, autenticação multifator (senha + TOTP) e auditoria de acessos.
+4. **Minimização [Dados] e Atribuir Token via Agente de IA:** utilizar um LLM local (`llama3.1:8b` via Ollama, com suporte a *tool calling*) como agente de atendimento, protegido por um pipeline que detecta PII, a substitui por tokens reversíveis apenas na máquina do titular e libera atributos somente mediante consentimento vigente.
+5. **Segurança [Dados]:** cifrar dados em repouso (carteira e *vault*) com AES-256-GCM, usar ECC (secp256k1) para chaves e assinaturas, autenticação multifator (senha + TOTP, este como controle de interface) e auditoria de acessos.
 
 ## Contexto e Atores
 
@@ -57,9 +57,9 @@ O processo está dividido em 5 etapas (ver `docs/arquitetura.md` para o detalham
 | Controle                | Chave privada local; titular edita, oculta e revoga                     | 1     |
 | Acesso                  | Tela com todos os atributos e histórico de acessos                      | 3     |
 | Transparência           | Código aberto, documentação e testes públicos                           | todas |
-| Persistência            | DID ancorado, com rotação de chave e recuperação social                 | 1     |
+| Persistência            | DID ancorado, rotação de chave e recuperação social com *timelock*      | 1     |
 | Portabilidade           | Exportação cifrada da carteira; DID resolvível por qualquer verificador | 1     |
-| Interoperabilidade      | DID/VC no padrão W3C e `did:ethr`                                       | 2     |
+| Interoperabilidade (parcial) | Sintaxe `did:ethr`, modelo W3C VC 2.0 e *disclosures* do SD-JWT; registro de DID e envelope próprios | 2     |
 | Consentimento           | Recibo assinado com finalidade e validade                               | 3     |
 | Minimalização           | Divulgação seletiva por hash com sal                                    | 2     |
 | Proteção                | Nenhum dado pessoal na cadeia; eliminação local                         | 1, 3  |
@@ -90,18 +90,25 @@ root/
 │       └── retencao-eliminacao-e-direitos-do-titular.md  # 23.7, 25.4, 25.5
 │
 ├── contracts/
+│   ├── README.md                      # Especificação (DIDRegistry com timelock, relayer)
 │   └── DIDRegistry.sol                # + IssuerRegistry, CredentialStatus, ConsentRegistry, AuditLog (Épicos 2 e 3)
 │
 ├── src/
-│   ├── identity/                      # keys.py, did.py, wallet_store.py (AES-GCM + scrypt)
-│   ├── chain/                         # client.py (web3.py), deploy.py
-│   ├── credentials/                   # schema.py, issuer.py, holder.py, verifier.py
-│   ├── consent/                       # recibos de consentimento e auditoria
-│   ├── privacy/                       # eliminação, retenção/expurgo, exportação
-│   ├── incident/                      # contenção e registro de incidentes (simulação)
-│   └── agent/                         # pii_detector.py, token_vault.py, rag.py, tools.py
+│   └── ssi_poc4/                      # pacote instalável (pip install -e .)
+│       ├── paths.py                   # localiza contracts/, config/ e docs/ (repo ou Docker)
+│       ├── preflight.py               # verifica cadeia e LLM antes de subir a interface
+│       ├── identity/                  # keys.py, did.py, wallet_store.py (AES-GCM + scrypt)
+│       ├── chain/                     # client.py (web3.py), deploy.py, compile.py (ABI/bytecode)
+│       ├── credentials/               # schema.py, issuer.py, holder.py, verifier.py
+│       ├── consent/                   # recibos de consentimento e auditoria
+│       ├── privacy/                   # eliminação, retenção/expurgo, exportação
+│       ├── incident/                  # contenção e registro de incidentes (simulação)
+│       └── agent/                     # pii_detector.py, token_vault.py, rag.py, tools.py
 │
 ├── tests/
+│   ├── test_pacote.py                 # fumaça: pacote instalado e recursos localizados
+│   ├── test_preflight.py              # configuração inconsistente falha cedo
+│   ├── test_compile.py                # compilação dos contratos no build
 │   ├── epico1/                        # um arquivo por propriedade
 │   ├── epico2/
 │   ├── epico3/
@@ -117,9 +124,14 @@ root/
 ├── security/pip-audit-ignore.txt      # Vulnerabilidades aceitas, com justificativa
 ├── .streamlit/config.toml             # Telemetria desligada
 ├── .env.example
+├── pyproject.toml                     # Metadados do pacote, ruff e cobertura
 ├── pytest.ini
-├── Dockerfile                         # Estágios: builder, runtime (não-root), dev
-├── docker-compose.yml                 # Anvil, Ollama (perfil ia), app e testes
+├── scripts/
+│   ├── fixar-imagens.sh               # fixa as imagens Docker por digest
+│   └── atualizar-locks.sh             # regera os locks com hashes
+├── Dockerfile                         # Estágios: builder (compila contratos), runtime (não-root, sem solc), dev
+├── docker-compose.yml                 # Anvil (estado persistente), Ollama (perfil ia), app e testes
+├── docker-compose.ollama-host.yml     # Opcional: expõe o Ollama no host (Opção B)
 ├── requirements.in / requirements.txt
 ├── requirements-dev.in / requirements-dev.txt
 └── README.md
@@ -130,7 +142,7 @@ root/
 ### Pré-requisitos
 
 1. **Docker** com Compose v2 (`docker compose`) **ou** Python 3.10 local.
-2. Para o agente de IA real: ~5 GB de RAM livres para o `llama3:8b` (lento em CPU). Sem Ollama, o agente roda com `SSI_LLM_BACKEND=mock`.
+2. Para o agente de IA real: ~6 GB de RAM livres para o `llama3.1:8b` (lento em CPU). O modelo precisa suportar *tool calling* (o `llama3:8b` não suporta). Sem Ollama, o agente roda com `SSI_LLM_BACKEND=mock`.
 
 ### Configuração
 
@@ -143,25 +155,43 @@ cp .env.example .env
 **Opção A - Docker (recomendada):**
 
 ```bash
-# 1) Uma única vez, com internet: baixa llama3:8b e nomic-embed-text para o volume do Ollama
+# Sem IA real (nó Ethereum + app com LLM mock): é o padrão do .env.example
+docker compose up -d --build --wait
+
+# Com IA real:
+# 1) Uma única vez, com internet: baixa llama3.1:8b e nomic-embed-text para o volume do Ollama
 docker compose --profile setup run --rm ollama-pull
+# 2) No .env, descomente juntas as linhas SSI_LLM_BACKEND=ollama e COMPOSE_PROFILES=ia
+docker compose up -d --build --wait
 
-# 2) Demonstração completa (nó Ethereum + Ollama + app)
-SSI_LLM_BACKEND=ollama docker compose --profile ia up -d --build
-
-# Alternativa sem IA real (nó + app com LLM mock)
-docker compose up -d --build
+# Logs, parada e reinício do zero
+docker compose logs -f app
+docker compose --profile ia down          # para tudo (o --profile inclui o Ollama)
+docker compose --profile ia down -v       # também apaga a cadeia e a carteira
 ```
 
 A interface abre em `http://localhost:8501`. As portas são publicadas apenas em `127.0.0.1`.
+
+- **Partida verificada:** antes do Streamlit, o app roda `python -m ssi_poc4.preflight`, que confere a cadeia e, com `SSI_LLM_BACKEND=ollama`, se o Ollama responde e tem os modelos. Se o perfil `ia` não estiver ativo ou os modelos não tiverem sido baixados, o container sai com a causa e o comando de correção no log (`docker compose logs app`), em vez de subir e falhar depois.
+- **Estado da cadeia:** o Anvil grava o estado no volume `chain-state` a cada 10 s e ao parar, então DIDs, consentimentos e contratos sobrevivem a reinícios e ficam coerentes com a carteira (volume `wallet-data`).
+- **Isolamento:** o Ollama roda só na rede interna, sem acesso à internet, e não publica porta no host.
+- **Contratos:** são compilados durante o build; a imagem de execução recebe só ABI e bytecode, sem o compilador.
 
 **Opção B - Python local (desenvolvimento):**
 
 ```bash
 python3.10 -m venv venv
 source venv/bin/activate            # Windows: venv\Scripts\activate
-pip install -r requirements-dev.txt
+pip install -r requirements-dev.txt   # dependências travadas (lock)
+pip install --no-deps -e .            # o pacote ssi_poc4, em modo editável
+
+docker compose up -d --wait chain     # nó Ethereum em 127.0.0.1:8545
+python -m ssi_poc4.chain.compile      # contratos -> build/contracts/
 ```
+
+Para o LLM real na Opção B, instale o Ollama no próprio computador (`ollama pull llama3.1:8b`) ou exponha o do Compose com `docker compose -f docker-compose.yml -f docker-compose.ollama-host.yml --profile ia up -d ollama`. Esse override dá ao container do Ollama acesso à internet; por isso não é o padrão.
+
+O código é importado sempre como pacote (`from ssi_poc4.identity import ...`, `python -m ssi_poc4.incident.drill`), nunca via `src.`.
 
 ### Executando os Testes
 
@@ -182,7 +212,7 @@ O workflow `.github/workflows/ci.yml` roda em todo *push* e *pull request*, e se
 | `lint`     | `ruff check` e `ruff format --check`                                                                                      |
 | `test`     | Testes dos épicos e de conformidade (PPSI) com cobertura; nó `eth-tester`, LLM *mock*                                     |
 | `security` | `pip-audit` no lock (exceções justificadas em `security/pip-audit-ignore.txt`) e `bandit` (severidade alta falha o build) |
-| `docker`   | Valida o Compose, constrói as imagens, confirma usuário não-root e imports                                                |
+| `docker`   | Valida o Compose, constrói as imagens, confirma usuário não-root, imports e ausência do solc no runtime, sobe `chain` + `app` de ponta a ponta e verifica que o estado do Anvil sobrevive a um reinício |
 
 ### Dependências
 
@@ -190,8 +220,15 @@ O workflow `.github/workflows/ci.yml` roda em todo *push* e *pull request*, e se
 | ---------------------------------------------- | ------------------------------------------------------- |
 | `requirements.in` / `requirements.txt`         | Execução (alto nível / lock compilado para Python 3.10) |
 | `requirements-dev.in` / `requirements-dev.txt` | Testes, lint, segurança e notebooks                     |
+| `pyproject.toml`                               | Pacote `ssi_poc4`; lê as dependências do `requirements.in` |
 
-Para atualizar: `uv pip compile requirements.in --python-version 3.10 --universal -o requirements.txt` (e o equivalente para o `-dev`).
+O `requirements.in` é a fonte única das dependências de execução: o `pyproject.toml` o lê como `dependencies`, e os locks (`.txt`) fixam as versões exatas. Para atualizar, rode os dois comandos, nesta ordem:
+
+```bash
+scripts/atualizar-locks.sh             # uv pip compile dos dois locks, com --generate-hashes
+```
+
+Com hashes no lock, o `pip install -r` passa a exigi-los automaticamente (no Docker e no CI). As imagens base do Docker são fixadas por digest com `scripts/fixar-imagens.sh --gravar`.
 
 ### Executando a Prova de Conceito
 
@@ -220,7 +257,10 @@ Uma das métricas de avaliação desta PoC é o **iPriv** do PPSI 2.0, já aplic
 ## Limitações Assumidas
 
 - **Provabilidade parcial:** só é possível provar o que o emissor previu na emissão (ex.: `maior_de_18`, faixas de renda). Não há prova de conhecimento zero (ZKP) nesta PoC.
-- **Pseudonimização, não anonimização:** DIDs, hashes de consentimento e guardiões registrados na cadeia são pseudônimos e podem permitir correlação.
+- **Pseudonimização, não anonimização:** DIDs, hashes de consentimento e guardiões registrados na cadeia são pseudônimos e podem permitir correlação. Consentimento e auditoria são enviados por *relayer* para que o endereço do titular não apareça como remetente, mas as operações do `DIDRegistry` partem do titular e os horários são públicos.
+- **Interoperabilidade parcial:** o DID usa a sintaxe `did:ethr` e a credencial segue o modelo W3C VC 2.0 e a regra de *disclosures* do SD-JWT, mas o registro de DID (com guardiões e *timelock*) e o envelope/prova são próprios. Resolvers `did:ethr` e verificadores de terceiros não aceitam essas credenciais sem adaptação; o caminho de evolução é o SD-JWT VC (ver `docs/arquitetura.md`).
+- **TOTP não protege o arquivo:** o TOTP é verificado pela aplicação, mas não entra na derivação da chave. Contra a cópia do arquivo da carteira, a proteção é a senha (com scrypt).
+- **Recuperação social:** pressupõe maioria honesta de guardiões. O *timelock* protege contra roubo de chave, mas não contra conluio dos guardiões.
 - **Sem eliminação on-chain:** por isso nenhum dado pessoal é gravado na cadeia; o direito de eliminação (LGPD, Art. 18) é exercido localmente, na carteira.
 - **Detecção de PII:** depende de regras com validação e do desempenho do LLM, sujeita a falsos negativos.
 - **Ambiente de teste:** a cadeia é local e não substitui uma rede pública ou permissionada em produção.
