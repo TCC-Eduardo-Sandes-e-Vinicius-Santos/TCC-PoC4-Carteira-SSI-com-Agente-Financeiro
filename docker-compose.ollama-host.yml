@@ -1,0 +1,5 @@
+services:
+  ollama:
+    networks: [backend, host-access]
+    ports:
+      - "127.0.0.1:11434:11434"

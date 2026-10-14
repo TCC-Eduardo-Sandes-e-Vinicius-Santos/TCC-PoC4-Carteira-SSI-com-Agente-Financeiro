@@ -1,6 +1,6 @@
 # Prazos de retenção (parâmetros de projeto, não exigências legais)
 # Espelha docs/conformidade/retencao-eliminacao-e-direitos-do-titular.md (seção 1)
-# Lido por src/privacy/retention.py (US25)
+# Lido por ssi_poc4.privacy.retention (src/ssi_poc4/privacy/retention.py, US25)
 versao: "0.1"
 prazos_dias:
   credencial_validade: 365

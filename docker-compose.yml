@@ -1,46 +1,66 @@
 name: ssi-poc4
 
+x-images:
+  foundry: &foundry_image ${FOUNDRY_IMAGE:-ghcr.io/foundry-rs/foundry:v1.8.5}
+  ollama: &ollama_image ${OLLAMA_IMAGE:-ollama/ollama:0.40.3}
+
 services:
   chain:
-    # Nó Ethereum local de desenvolvimento (Anvil). Fixar o digest após o primeiro pull.
-    image: ghcr.io/foundry-rs/foundry:stable
+    image: *foundry_image
     entrypoint: ["/bin/sh", "-c"]
-    command: ["anvil --host 0.0.0.0 --port 8545 --chain-id 31337"]
+    command:
+      - >-
+        exec anvil --host 0.0.0.0 --port 8545 --chain-id 31337
+        --state /home/foundry/anvil-state.json --state-interval 10
+    volumes:
+      - chain-state:/home/foundry
     ports:
       - "127.0.0.1:8545:8545"
-    networks: [backend]
+    networks: [backend, host-access]
     healthcheck:
       test: ["CMD-SHELL", "cast block-number --rpc-url http://127.0.0.1:8545 || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 12
+    stop_grace_period: 20s
     restart: unless-stopped
 
   ollama:
     profiles: ["ia"]
-    image: ollama/ollama:latest   # fixar a versão após validar o llama3:8b
+    image: *ollama_image
     volumes:
       - ollama-models:/root/.ollama
-    ports:
-      - "127.0.0.1:11434:11434"
     networks: [backend]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
     restart: unless-stopped
 
-  # Baixa os modelos (precisa de internet). Rodar uma vez; depois o Ollama opera isolado.
   ollama-pull:
     profiles: ["setup"]
-    image: ollama/ollama:latest
+    image: *ollama_image
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
+        set -e
         ollama serve &
         SERVER_PID=$$!
-        sleep 8
-        ollama pull "$${OLLAMA_MODEL:-llama3:8b}"
-        ollama pull "$${OLLAMA_EMBED_MODEL:-nomic-embed-text}"
-        kill $$SERVER_PID
+        trap 'kill $$SERVER_PID 2>/dev/null || true' EXIT
+        echo "Aguardando o servidor do Ollama..."
+        i=0
+        until ollama list >/dev/null 2>&1; do
+          i=$$((i + 1))
+          if [ "$$i" -ge 60 ]; then echo "Ollama não respondeu em 60 s" >&2; exit 1; fi
+          sleep 1
+        done
+        ollama pull "$${OLLAMA_MODEL}"
+        ollama pull "$${OLLAMA_EMBED_MODEL}"
+        ollama list
     environment:
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3:8b}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1:8b}
       OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-nomic-embed-text}
     volumes:
       - ollama-models:/root/.ollama
@@ -50,6 +70,8 @@ services:
     build:
       context: .
       target: runtime
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.10-slim-bookworm}
     image: ssi-poc4:local
     depends_on:
       chain:
@@ -59,8 +81,9 @@ services:
       CHAIN_RPC_URL: http://chain:8545
       SSI_LLM_BACKEND: ${SSI_LLM_BACKEND:-mock}
       OLLAMA_HOST: http://ollama:11434
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3:8b}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1:8b}
       OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-nomic-embed-text}
+      SSI_PREFLIGHT_TIMEOUT: ${SSI_PREFLIGHT_TIMEOUT:-60}
       SSI_DATA_DIR: /data
       ANONYMIZED_TELEMETRY: "False"
       LANGCHAIN_TRACING_V2: "false"
@@ -78,26 +101,30 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    restart: unless-stopped
+    restart: on-failure:3
 
   tests:
     profiles: ["test"]
     build:
       context: .
       target: dev
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.10-slim-bookworm}
     image: ssi-poc4:dev
     environment:
       SSI_CHAIN_BACKEND: eth-tester
       SSI_LLM_BACKEND: mock
-    command: ["pytest", "-m", "not llm", "--cov=src", "--cov-report=term-missing"]
+    command: ["pytest", "-m", "not llm", "--cov=ssi_poc4", "--cov-report=term-missing"]
     networks: [backend]
 
 networks:
   frontend: {}
   backend:
     internal: true
+  host-access: {}
   egress: {}
 
 volumes:
   wallet-data:
+  chain-state:
   ollama-models:
