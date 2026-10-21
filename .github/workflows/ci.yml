@@ -98,7 +98,8 @@ jobs:
         run: pip install -r requirements-dev.txt
       - name: pip-audit (vulnerabilidades conhecidas nas dependências)
         run: |
-          IGNORE=$(grep -vE '^\s*(#|$)' security/pip-audit-ignore.txt | awk '{print "--ignore-vuln "$1}' | tr '\n' ' ')
+          IGNORE=$(grep -vE '^\s*(#|$)' security/pip-audit-ignore.txt | awk '{print "--ignore-vuln", $1}' | tr '\n' ' ')
+
           pip-audit -r requirements.txt --no-deps --disable-pip --progress-spinner off $IGNORE
       - name: bandit (severidade alta falha o build)
         run: |
