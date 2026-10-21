@@ -6,7 +6,7 @@
 Este documento descreve o funcionamento interno da PoC: os módulos que a compõem, como se comunicam, o fluxo desde a criação da identidade pelo titular até a verificação de uma credencial por um terceiro, e as decisões de design de segurança e privacidade adotadas, em especial: (i) o uso de blockchain apenas como âncora de confiança, sem armazenar dado pessoal; (ii) a divulgação seletiva por hash com sal; e (iii) a atuação de um agente de IA local que nunca recebe dados pessoais em claro. A finalidade do tratamento é viabilizar a verificação de identidade financeira (KYC) com controle do titular sobre seus dados. A implementação não compartilha dados com terceiros nem realiza transferência internacional.
 </div>
 
-> **Status:** documento de projeto. Trechos de contrato e esquemas são o desenho-alvo e serão atualizados conforme os épicos (Épico 1 a Épico 4, ver `README.md`) forem implementados e testados.
+> **Status:** Épico 1 (Identidade) implementado e testado (`tests/epico1/`): `identity/`, `chain/` e `contracts/DIDRegistry.sol`, além da eliminação (`privacy/deletion.py`). Os trechos dos Épicos 2 a 4 continuam como desenho-alvo e serão atualizados conforme forem implementados.
 
 ---
 
@@ -54,14 +54,21 @@ Este documento descreve o funcionamento interno da PoC: os módulos que a compõ
 
 - `keys.py`: gera o par de chaves **secp256k1** localmente com `eth-account`.
 - `did.py`: deriva o DID `did:ethr:0x<endereço>` a partir da chave pública. Como no ERC-1056, **o DID existe sem nenhuma transação**: o dono padrão é o próprio endereço. Isso atende **Existência** (*Gerar DID Local*, *Autoemitir Identidade*). O `DIDRegistry` da PoC é inspirado no ERC-1056, mas **não é** o registro canônico (tem guardiões e operações com atraso); por isso o DID é resolvido pelo `chain/client.py`, e não por resolvers `did:ethr` de terceiros (ver "Interoperabilidade").
+- `recovery.py`: liga a carteira ao `DIDRegistry` para rotação de chave (agendar, concluir, cancelar), configuração de guardiões e recuperação social (**Persistência**).
+- `mfa.py`: TOTP (`pyotp`) e política mínima de senha (12+ caracteres, 3 classes).
 - `wallet_store.py`: guarda chave privada, *disclosures* das credenciais e o *vault* de tokens em arquivo local cifrado com **AES-256-GCM**, com chave derivada da senha por **scrypt**. Atende **Controle** (*Armazenar Dados Localmente*, *Acessar via Chaves Privadas*) e **Portabilidade** (exportação e importação do arquivo cifrado).
 - **Autenticação multifator:** abertura da carteira com senha + TOTP (`pyotp`) (*Autenticar por Multifator*).
 - **Limite do TOTP (controle de interface, não criptográfico):** o código TOTP é checado pela aplicação antes de liberar a carteira, mas o segredo TOTP precisa estar disponível *antes* de decifrar o arquivo e, por isso, não participa da derivação da chave. Quem copiar o arquivo da carteira faz ataque offline só contra a senha. A defesa contra roubo do arquivo é a senha forte (política mínima na criação) e o custo do scrypt (parâmetros de produção, ex.: N = 2^17, r = 8, p = 1, testados com a marca `slow`). O TOTP protege apenas o uso da carteira pela interface (ex.: dispositivo desbloqueado nas mãos de terceiros).
 
 ### `chain/` - Cliente Ethereum
 
-- `client.py`: encapsula `web3.py`; expõe funções de alto nível (rotacionar chave, registrar consentimento, consultar revogação).
-- `deploy.py`: compila (`py-solc-x`) e implanta os contratos. Nos testes usa-se `eth-tester`; na demonstração, um nó Anvil via Docker.
+- `client.py`: encapsula `web3.py` (backends `eth-tester` e `rpc`); assina as transações localmente com a chave da carteira, traduz os erros customizados dos contratos e avança o relógio em cadeias de desenvolvimento (simulação dos atrasos).
+- `did_registry.py`: operações de alto nível do `DIDRegistry` (agendar, votar, vetar, executar, desativar) e resolução do DID.
+- `compile.py` / `deploy.py`: compilam (`py-solc-x`, no build) e implantam os contratos. Com Anvil, o endereço implantado fica em `$SSI_DATA_DIR/implantacoes.json` e é reaproveitado entre reinícios. Nos testes usa-se `eth-tester`; na demonstração, um nó Anvil via Docker.
+
+### `privacy/` - Direitos do titular
+
+- `deletion.py` (US20): "Excluir identidade" com senha + TOTP; revoga consentimentos (*callback* do Épico 3), desativa o DID, sobrescreve e remove os arquivos locais e grava um comprovante sem dado pessoal (hash do DID, data e operações).
 
 ### Contratos Solidity
 

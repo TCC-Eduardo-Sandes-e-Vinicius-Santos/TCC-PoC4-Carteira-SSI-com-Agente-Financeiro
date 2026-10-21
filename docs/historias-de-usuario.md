@@ -50,9 +50,12 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] O sistema deve gerar um par de chaves secp256k1 localmente e derivar um DID `did:ethr`.
-[ ] A criação do DID não deve exigir transação na cadeia nem intervenção de terceiros.
-[ ] O endereço do DID deve corresponder à chave pública gerada.
+[x] O sistema deve gerar um par de chaves secp256k1 localmente e derivar um DID `did:ethr`.
+[x] A criação do DID não deve exigir transação na cadeia nem intervenção de terceiros.
+[x] O endereço do DID deve corresponder à chave pública gerada.
+
+
+**Evidência:** `tests/epico1/test_existencia.py`; `src/ssi_poc4/identity/keys.py` e `did.py`.
 
 ---
 
@@ -62,9 +65,12 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] A carteira deve ser armazenada localmente, cifrada com AES-256-GCM e chave derivada de senha (scrypt).
-[ ] Apenas o dono atual do DID pode alterar o registro correspondente na cadeia; terceiros devem receber falha (`revert`).
-[ ] O titular deve poder ocultar ou excluir localmente qualquer atributo.
+[x] A carteira deve ser armazenada localmente, cifrada com AES-256-GCM e chave derivada de senha (scrypt).
+[x] Apenas o dono atual do DID pode alterar o registro correspondente na cadeia; terceiros devem receber falha (`revert`).
+[x] O titular deve poder ocultar ou excluir localmente qualquer atributo.
+
+
+**Evidência:** `tests/epico1/test_controle.py`; `identity/wallet_store.py`, `contracts/DIDRegistry.sol` (`NotOwner`).
 
 ---
 
@@ -86,14 +92,17 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] O titular deve poder rotacionar a chave mantendo o mesmo DID.
-[ ] Com guardiões configurados, a troca de dono deve ser agendada quando o número de votos distintos atingir o limiar (ex.: 2 de 3) e só ser executada após `RECOVERY_DELAY`; 1 voto não basta.
-[ ] Voto repetido do mesmo guardião deve ser rejeitado.
-[ ] Alterar a lista de guardiões deve invalidar votos pendentes.
-[ ] Troca de dono e de guardiões pelo dono devem ser agendadas (`OWNER_DELAY`) e poder ser vetadas pelo limiar de guardiões; executar antes do prazo deve reverter.
-[ ] Com recuperação agendada, operações pendentes do dono devem ser canceladas e novas devem reverter; o dono não pode cancelar a recuperação.
-[ ] O dono não pode ser guardião de si mesmo.
-[ ] A identidade só deve ser encerrada por ação do titular (`deactivate`).
+[x] O titular deve poder rotacionar a chave mantendo o mesmo DID.
+[x] Com guardiões configurados, a troca de dono deve ser agendada quando o número de votos distintos atingir o limiar (ex.: 2 de 3) e só ser executada após `RECOVERY_DELAY`; 1 voto não basta.
+[x] Voto repetido do mesmo guardião deve ser rejeitado.
+[x] Alterar a lista de guardiões deve invalidar votos pendentes.
+[x] Troca de dono e de guardiões pelo dono devem ser agendadas (`OWNER_DELAY`) e poder ser vetadas pelo limiar de guardiões; executar antes do prazo deve reverter.
+[x] Com recuperação agendada, operações pendentes do dono devem ser canceladas e novas devem reverter; o dono não pode cancelar a recuperação.
+[x] O dono não pode ser guardião de si mesmo.
+[x] A identidade só deve ser encerrada por ação do titular (`deactivate`).
+
+
+**Evidência:** `tests/epico1/test_persistencia.py`; `contracts/DIDRegistry.sol`, `identity/recovery.py`.
 
 ---
 
@@ -103,9 +112,12 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] A carteira deve poder ser exportada em arquivo cifrado e importada em uma instância limpa.
-[ ] Após a importação, o DID e as credenciais devem ser os mesmos.
-[ ] O DID deve ser resolvível por qualquer verificador a partir da cadeia, sem depender do banco emissor.
+[x] A carteira deve poder ser exportada em arquivo cifrado e importada em uma instância limpa.
+[x] Após a importação, o DID e as credenciais devem ser os mesmos.
+[x] O DID deve ser resolvível por qualquer verificador a partir da cadeia, sem depender do banco emissor.
+
+
+**Evidência:** `tests/epico1/test_portabilidade.py`; `SessaoCarteira.exportar/importar`, `RegistroDID.resolver`.
 
 ---
 
@@ -320,11 +332,14 @@ As histórias abaixo tornam implementáveis as medidas de privacidade do PPSI 2.
 
 #### Critérios de Aceitação
 
-[ ] A função "Excluir identidade" deve exigir senha e TOTP.
-[ ] Antes de apagar, deve revogar todos os consentimentos vigentes e desativar o DID na cadeia.
-[ ] Deve remover o arquivo da carteira, as *disclosures*, o *vault* e o histórico local.
-[ ] Deve gerar um comprovante de eliminação (hash do DID, data, operações executadas) **sem dado pessoal**.
-[ ] Após a eliminação, nenhuma credencial deve poder ser apresentada a partir da carteira removida.
+[x] A função "Excluir identidade" deve exigir senha e TOTP.
+[x] Antes de apagar, deve revogar todos os consentimentos vigentes e desativar o DID na cadeia. *(A revogação on-chain em `ConsentRegistry` entra no Épico 3, pelo* callback *`revogar_consentimentos`; até lá, os recibos locais são marcados como revogados.)*
+[x] Deve remover o arquivo da carteira, as *disclosures*, o *vault* e o histórico local.
+[x] Deve gerar um comprovante de eliminação (hash do DID, data, operações executadas) **sem dado pessoal**.
+[x] Após a eliminação, nenhuma credencial deve poder ser apresentada a partir da carteira removida.
+
+
+**Evidência:** `tests/epico1/test_eliminacao.py` e `test_protecao.py`; `src/ssi_poc4/privacy/deletion.py`.
 
 ---
 

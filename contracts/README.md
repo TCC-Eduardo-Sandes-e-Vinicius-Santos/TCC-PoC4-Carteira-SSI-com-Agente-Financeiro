@@ -36,6 +36,30 @@ Regras:
 
 **Risco residual assumido:** conluio da maioria dos guardiões (cenário C6). O titular vê a recuperação agendada durante `RECOVERY_DELAY` e, como último recurso, pode `deactivate()` o DID, o que impede a tomada mas encerra a identidade. O modelo pressupõe maioria honesta de guardiões, como toda recuperação social por limiar.
 
+## Interface implementada (`DIDRegistry.sol`, Épico 1)
+
+Construtor: `DIDRegistry(ownerDelay, recoveryDelay)`, em segundos. A implantação (`python -m ssi_poc4.chain.deploy`) lê `SSI_OWNER_DELAY` (padrão 48 h) e `SSI_RECOVERY_DELAY` (padrão 24 h).
+
+| Função                                         | Quem         | Observações                                                                 |
+| ---------------------------------------------- | ------------ | --------------------------------------------------------------------------- |
+| `identityOwner(id)`                            | leitura      | Próprio endereço se nunca houve troca; `address(0)` se desativado           |
+| `getIdentity(id)` / `getOperation(opId)`       | leitura      | Dono, versão, limiar, guardiões, operações pendentes / detalhes da operação |
+| `recoveryVotes(id, novo)` / `vetoVotes(opId)`  | leitura      | Votos válidos na versão atual                                               |
+| `scheduleChangeOwner(id, novo)`                | dono         | Uma pendente por vez; reverte com recuperação pendente                      |
+| `scheduleSetGuardians(id, lista, limiar)`      | dono         | Até 10 guardiões; sem guardiões, limiar 0 (recuperação desligada)           |
+| `cancel(opId)`                                 | dono         | Só operações do dono; recuperação reverte com `NotCancellable`              |
+| `voteRecovery(id, novo)`                       | guardião     | Um voto por guardião por versão; no limiar, agenda a recuperação            |
+| `veto(opId)`                                   | guardião     | No limiar, cancela; veto de recuperação incrementa `version` (zera votos)   |
+| `execute(opId)`                                | qualquer um  | Após o atraso e na mesma `version` do agendamento                           |
+| `deactivate(id)`                               | dono         | Imediato e irreversível; cancela pendências                                 |
+
+Decisões de implementação que complementam as regras acima:
+
+- **Voto repetido:** cada guardião vota uma única vez por `version`, mesmo que mude de candidato (`AlreadyVoted`).
+- **Guardiões proibidos:** nem o dono atual nem o endereço original do DID podem ser guardiões, e um guardião não pode ser indicado como novo dono (`OwnerCannotBeGuardian`).
+- **Erros customizados** (`NotOwner`, `NotGuardian`, `Deactivated`, `TooEarly`, `RecoveryPending`, `AlreadyVoted`, `StaleOperation`...): o cliente Python (`ssi_poc4.chain.client`) os traduz para `TransacaoRevertida.erro`.
+- **Resolução:** `RegistroDID.resolver(did)` monta o documento DID só a partir da cadeia (método `EcdsaSecp256k1RecoveryMethod2020` com o dono atual; DID desativado fica sem método de verificação).
+
 ## Correlação por remetente
 
 Transações enviadas pelo próprio endereço do titular ligam o DID ao horário de cada ação. Para reduzir isso, `ConsentRegistry` e `AuditLog` aceitam registros enviados por um **relayer** (o verificador, que tem interesse no registro), com a autorização do titular assinada fora da cadeia (EIP-712). Só as operações do `DIDRegistry` partem do endereço do titular.

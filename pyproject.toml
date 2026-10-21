@@ -66,6 +66,7 @@ known-first-party = ["ssi_poc4"]
 [tool.coverage.run]
 source_pkgs = ["ssi_poc4"]
 branch = true
+omit = ["*/__init__.py"]
 
 [tool.coverage.report]
 show_missing = true
