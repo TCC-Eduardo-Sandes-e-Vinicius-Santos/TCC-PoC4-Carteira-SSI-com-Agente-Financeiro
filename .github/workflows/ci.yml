@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, feat/epico2, feat/epico3, feat/epico4]
   pull_request:
   workflow_dispatch:
   schedule:
