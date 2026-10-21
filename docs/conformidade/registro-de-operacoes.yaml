@@ -87,6 +87,10 @@ operacoes:
     dados: [nome_completo, cpf, data_nascimento, maior_de_18, renda_faixa, restricao_cadastral, score_faixa, hash_credencial]
     retencao: Validade da credencial (12 meses)
     descarte: Revogação em CredentialStatus; sais descartados pelo emissor após a entrega
+    regras:
+      - idade_minima_18          # US22: emissão recusada a menores (credentials/schema.py)
+      - renda_exata_vira_faixa   # minimização: só renda_faixa entra na credencial
+      - retificacao_por_reemissao # US21: nova credencial e revogação da anterior
   - id: OP-03
     nome: Consentimento
     finalidade: Autorizar compartilhamento de atributos específicos, por finalidade e prazo
@@ -99,7 +103,7 @@ operacoes:
     finalidade: Análise de crédito limitada ao que foi consentido
     hipotese_legal: "Consentimento (art. 7º, I); proteção do crédito (art. 7º, X) - a validar"
     dados: [nome_completo, cpf, maior_de_18, renda_faixa, restricao_cadastral, score_faixa, did]
-    retencao: Até o fim da validade do consentimento (ex.: 30 dias)
+    retencao: "Até o fim da validade do consentimento (ex.: 30 dias)"
     descarte: Expurgo automático no verificador (US25)
   - id: OP-05
     nome: Auditoria de acessos

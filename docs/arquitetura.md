@@ -6,7 +6,7 @@
 Este documento descreve o funcionamento interno da PoC: os módulos que a compõem, como se comunicam, o fluxo desde a criação da identidade pelo titular até a verificação de uma credencial por um terceiro, e as decisões de design de segurança e privacidade adotadas, em especial: (i) o uso de blockchain apenas como âncora de confiança, sem armazenar dado pessoal; (ii) a divulgação seletiva por hash com sal; e (iii) a atuação de um agente de IA local que nunca recebe dados pessoais em claro. A finalidade do tratamento é viabilizar a verificação de identidade financeira (KYC) com controle do titular sobre seus dados. A implementação não compartilha dados com terceiros nem realiza transferência internacional.
 </div>
 
-> **Status:** Épico 1 (Identidade) implementado e testado (`tests/epico1/`): `identity/`, `chain/` e `contracts/DIDRegistry.sol`, além da eliminação (`privacy/deletion.py`). Os trechos dos Épicos 2 a 4 continuam como desenho-alvo e serão atualizados conforme forem implementados.
+> **Status:** Épicos 1 (Identidade) e 2 (Credenciais) implementados e testados (`tests/epico1/`, `tests/epico2/`): `identity/`, `chain/`, `credentials/`, `contracts/DIDRegistry.sol`, `IssuerRegistry.sol` e `CredentialStatus.sol`, além da eliminação (`privacy/deletion.py`). Os trechos dos Épicos 3 e 4 continuam como desenho-alvo e serão atualizados conforme forem implementados.
 
 ---
 
@@ -91,6 +91,8 @@ Este documento descreve o funcionamento interno da PoC: os módulos que a compõ
 
 Estrutura no modelo **W3C Verifiable Credentials Data Model 2.0**, com divulgação seletiva **no estilo SD-JWT** (mesma regra de *digest* das *disclosures*). O envelope e a prova são **próprios da PoC**: a credencial não é um SD-JWT VC nem usa uma suíte de prova registrada (ver "Interoperabilidade").
 
+Arquivos: `schema.py` (atributos e validações), `sd.py` (disclosures, digests e hash canônico), `issuer.py` (emissão, revogação e retificação), `holder.py` (guarda e apresentação) e `verifier.py` (pedido e verificação). Os contratos ficam em `chain/credenciais.py` (`IssuerRegistry` e `CredentialStatus`).
+
 ```json
 {
   "@context": ["https://www.w3.org/ns/credentials/v2"],
@@ -100,11 +102,15 @@ Estrutura no modelo **W3C Verifiable Credentials Data Model 2.0**, com divulgaç
   "holder": "did:ethr:0xTITULAR...",
   "validFrom": "2026-10-11T12:00:00Z",
   "validUntil": "2027-10-11T12:00:00Z",
+  "credentialSubject": { "id": "did:ethr:0xTITULAR..." },
+  "credentialStatus": { "id": "eip155:31337:0xCredentialStatus...", "type": "PoC4CredentialStatus2026" },
   "_sd_alg": "sha-256",
   "_sd": ["9f8C...", "1aQx...", "c4Lw..."],
   "proof": {
     "type": "PoC4Secp256k1Signature2026",
-    "verificationMethod": "did:ethr:0xBANCO...#owner",
+    "created": "2026-10-11T12:00:00Z",
+    "verificationMethod": "did:ethr:0xBANCO...#controller",
+    "proofPurpose": "assertionMethod",
     "signature": "0x..."
   }
 }
@@ -112,8 +118,10 @@ Estrutura no modelo **W3C Verifiable Credentials Data Model 2.0**, com divulgaç
 
 - **Disclosure e digest (regra do SD-JWT, RFC 9901):** cada atributo vira o array JSON `[salt, nome, valor]`, com salt aleatório de 16 bytes em base64url; a *disclosure* é esse JSON (UTF-8) em base64url e o *digest* é `base64url(sha256(disclosure))`. A codificação em array JSON elimina a ambiguidade da concatenação simples (`salt || nome || valor`, em que fronteiras diferentes podem gerar a mesma sequência de bytes). A lista `_sd` é ordenada, para não revelar a ordem dos atributos.
 - **Disclosures:** `{salt, nome, valor}` entregues apenas ao titular e guardadas na carteira.
-- **Assinatura:** o emissor assina o hash da credencial canonicalizada (JSON com chaves ordenadas, RFC 8785) com secp256k1. O tipo `PoC4Secp256k1Signature2026` é **próprio**, declarado como tal para não sugerir conformidade com uma suíte registrada.
-- **Âncora on-chain:** apenas o hash da credencial, em `CredentialStatus`, para revogação.
+- **Assinatura:** o emissor assina (EIP-191, secp256k1) o `sha256` da credencial sem `proof`, canonicalizada (chaves ordenadas, sem espaços, UTF-8: o subconjunto do JCS/RFC 8785 para textos, inteiros, booleanos, listas e objetos; *floats* são recusados). O tipo `PoC4Secp256k1Signature2026` é **próprio**, declarado como tal para não sugerir conformidade com uma suíte registrada.
+- **Âncora on-chain:** apenas o hash da credencial, em `CredentialStatus`, com o endereço do DID emissor e a chave que ancorou (`signer`). Só emissor do `IssuerRegistry`, agindo pela chave que hoje controla o seu DID, ancora. O verificador confere a assinatura contra o `signer`, o que mantém válidas as credenciais antigas depois de uma rotação de chave do banco. O DID do titular **não** vai à cadeia.
+- **Emissão:** o banco calcula `maior_de_18` a partir da data e recusa menores (US22); a renda exata vira `renda_faixa` e é descartada; depois da entrega, guarda só id, hash, titular, datas e situação (**descarta os sais**).
+- **Retificação (US21):** a carteira envia ao banco a credencial, as *disclosures* atuais e as correções, assinadas pela chave do titular. O banco confere que a credencial é dele e está vigente e que as *disclosures* batem com `_sd`, revalida tudo (CPF, enums, coerência data/predicado, maioridade), emite nova credencial e revoga a anterior.
 
 | Claim                 | Tipo                                           | Observação                                                                                                                         |
 | --------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
@@ -125,15 +133,18 @@ Estrutura no modelo **W3C Verifiable Credentials Data Model 2.0**, com divulgaç
 | `restricao_cadastral` | bool                                           |                                                                                                                                    |
 | `score_faixa`         | enum                                           | Dado financeiro de risco elevado (perfilagem) usado no Épico 4. **Não é dado pessoal sensível** no sentido do art. 5º, II, da LGPD |
 
-**Apresentação:** a carteira envia à fintech a credencial assinada, as *disclosures* dos atributos consentidos e uma assinatura do titular sobre o *challenge* (nonce) da sessão, o que vincula a apresentação ao titular e dificulta *replay*.
+**Apresentação:** a carteira envia à fintech a credencial assinada, só as *disclosures* escolhidas (atributos ocultos ou excluídos pelo titular não podem sair) e um **vínculo** assinado pelo titular com o verificador (`aud`), o *challenge* (`nonce`), a finalidade e o hash da credencial com as *disclosures* reveladas (`sd_hash`, como no KB-JWT do SD-JWT). Isso liga a apresentação ao titular e ao pedido e impede *replay* e acréscimo de *disclosures* por intermediários.
 
-**Verificação (`verifier.py`):**
-1. A assinatura do emissor é válida.
-2. O emissor consta no `IssuerRegistry`.
-3. A credencial não expirou nem foi revogada.
-4. O *digest* de cada *disclosure* recebida está em `_sd`.
-5. Há consentimento vigente em `ConsentRegistry` para aquela finalidade.
-6. A assinatura do titular sobre o *challenge* é válida e o DID do titular está ativo.
+**Verificação (`verifier.py`)**, na ordem; qualquer falha recusa com código e motivo:
+1. Formato (W3C VC 2.0, `KYCFinanceiroCredential`).
+2. *Challenge* emitido por este verificador, ainda não usado (é consumido na primeira tentativa), no prazo e com `aud` correto.
+3. Assinatura do emissor, contra a chave registrada na âncora (credencial não ancorada ou alterada é recusada).
+4. O emissor consta no `IssuerRegistry`.
+5. Validade (`validFrom`/`validUntil`).
+6. Revogação em `CredentialStatus`.
+7. O *digest* de cada *disclosure* recebida está em `_sd`, sem atributo repetido.
+8. Consentimento: só atributos pedidos e para a finalidade do pedido; no Épico 3, também o recibo vigente em `ConsentRegistry` (ponto de extensão `consulta_consentimento`).
+9. Assinatura do vínculo pela chave que hoje controla o DID do titular, que deve estar ativo.
 
 ### `consent/` - Consentimento e Auditoria
 

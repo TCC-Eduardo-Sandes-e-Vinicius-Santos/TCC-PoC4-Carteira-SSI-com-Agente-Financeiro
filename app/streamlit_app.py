@@ -6,6 +6,7 @@ import os
 import streamlit as st
 
 import carteira_ui  # mesmo diretório (app/), que o Streamlit põe no sys.path
+import credenciais_ui
 import ssi_poc4
 from ssi_poc4 import paths
 
@@ -55,7 +56,8 @@ with carteira:
     carteira_ui.renderizar()
     st.caption("Épico 3 acrescentará consentimentos e histórico de acessos a esta aba.")
 with banco:
-    st.info("Épico 2: emissão da credencial KYC com divulgação seletiva.")
+    credenciais_ui.banco_ui()
 with fintech:
+    credenciais_ui.fintech_ui()
+    st.divider()
     carteira_ui.resolver_did_ui()
-    st.info("Épico 2: pedido de atributos, verificação e revogação.")

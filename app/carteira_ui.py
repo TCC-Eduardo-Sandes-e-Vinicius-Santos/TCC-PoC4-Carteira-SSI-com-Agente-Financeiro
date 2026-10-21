@@ -15,7 +15,8 @@ import streamlit as st
 
 from ssi_poc4 import paths
 from ssi_poc4.chain.client import ClienteCadeia, ErroCadeia
-from ssi_poc4.chain.deploy import obter_did_registry
+from ssi_poc4.chain.credenciais import Infraestrutura
+from ssi_poc4.chain.deploy import obter_infraestrutura
 from ssi_poc4.chain.did_registry import RegistroDID, StatusOperacao, TipoOperacao
 from ssi_poc4.identity import mfa, recovery
 from ssi_poc4.identity.keys import gerar_par_de_chaves, par_de_chave_privada
@@ -30,18 +31,22 @@ ERROS_ESPERADOS = (ErroCarteira, ErroCadeia, ErroEliminacao, ValueError, KeyErro
 # --------------------------------------------------------------------------- #
 # Recursos compartilhados
 # --------------------------------------------------------------------------- #
-@st.cache_resource(show_spinner="Conectando à cadeia e implantando o DIDRegistry...")
-def contexto_cadeia() -> tuple[ClienteCadeia, RegistroDID]:
-    cliente = ClienteCadeia.do_ambiente()
-    return cliente, obter_did_registry(cliente)
+@st.cache_resource(show_spinner="Conectando à cadeia e implantando os contratos...")
+def contexto_cadeia() -> Infraestrutura:
+    return obter_infraestrutura(ClienteCadeia.do_ambiente())
 
 
-def registro_ou_erro() -> RegistroDID | None:
+def infra_ou_erro() -> Infraestrutura | None:
     try:
-        return contexto_cadeia()[1]
+        return contexto_cadeia()
     except (ErroCadeia, FileNotFoundError) as exc:
         st.error(f"Cadeia indisponível: {exc}")
         return None
+
+
+def registro_ou_erro() -> RegistroDID | None:
+    infra = infra_ou_erro()
+    return infra.registro_did if infra else None
 
 
 def _quando(ts: int) -> str:
@@ -186,7 +191,9 @@ def _aba_atributos(sessao: SessaoCarteira) -> None:
         return
     for nome, dados in list(c.atributos.items()):
         col1, col2, col3 = st.columns([4, 1, 1])
-        col1.markdown(f"**{nome}**: {'••••••' if dados['oculto'] else dados['valor']}")
+        origem = "credencial do banco" if dados.get("origem") else "autodeclarado"
+        valor = "••••••" if dados["oculto"] else dados["valor"]
+        col1.markdown(f"**{nome}**: {valor}  \n:gray[{origem}]")
         oculto = col2.toggle("Ocultar valores", value=dados["oculto"], key=f"oc-{nome}")
         if oculto != dados["oculto"]:
             c.ocultar_atributo(nome, oculto)
@@ -364,8 +371,15 @@ def renderizar() -> None:
         st.session_state.pop("chave_recuperacao", None)
         st.rerun()
 
-    identidade, atributos, chaves, portabilidade, excluir = st.tabs(
-        ["Identidade", "Atributos", "Chave e guardiões", "Portabilidade", "Excluir identidade"]
+    identidade, atributos, credenciais, chaves, portabilidade, excluir = st.tabs(
+        [
+            "Identidade",
+            "Atributos",
+            "Credenciais",
+            "Chave e guardiões",
+            "Portabilidade",
+            "Excluir identidade",
+        ]
     )
     with identidade:
         _aba_identidade(sessao, registro)
@@ -375,6 +389,10 @@ def renderizar() -> None:
         _aba_chaves(sessao, registro)
     with portabilidade:
         _aba_portabilidade(sessao)
+    with credenciais:
+        import credenciais_ui  # import tardio: evita ciclo entre os módulos da interface
+
+        credenciais_ui.aba_credenciais(sessao)
     with excluir:
         _aba_excluir(sessao, registro)
 

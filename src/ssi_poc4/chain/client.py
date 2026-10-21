@@ -185,7 +185,9 @@ class ClienteCadeia:
         eth-tester usa ``time_travel``; Anvil/Hardhat, ``evm_increaseTime``.
         """
         if self.eh_eth_tester:
-            self.w3.provider.ethereum_tester.time_travel(self.timestamp() + int(segundos))
+            tester = self.w3.provider.ethereum_tester
+            tester.time_travel(self.timestamp() + int(segundos))
+            tester.mine_blocks(1)  # o "latest" passa a refletir o novo horário
         else:
             resposta = self.w3.provider.make_request("evm_increaseTime", [int(segundos)])
             if "error" in resposta:

@@ -16,11 +16,13 @@ Esta PoC é dividida em quatro **épicos**. Cada épico agrupa um conjunto de hi
 | Épico   | Tema                      | Resultado esperado                                                                                 | Situação      |
 | ------- | ------------------------- | -------------------------------------------------------------------------------------------------- | ------------- |
 | Épico 1 | Identidade                | Chaves, DID, `DIDRegistry`, recuperação social e portabilidade da carteira                         | Implementado  |
-| Épico 2 | Credenciais               | Emissão, divulgação seletiva, verificação e revogação                                              | A fazer       |
+| Épico 2 | Credenciais               | Emissão, divulgação seletiva, verificação e revogação                                              | Implementado  |
 | Épico 3 | Consentimento e Auditoria | Recibos de consentimento, revogação, trilha de auditoria e MFA                                     | A fazer       |
 | Épico 4 | Agente de IA              | Detecção de PII, tokenização, RAG, agente condicionado ao consentimento e experimento de vazamento | A fazer       |
 
 **Épico 1 entregue (US01, US02, US04, US05 e US20):** par de chaves secp256k1 e DID `did:ethr` gerados localmente, sem transação; carteira em arquivo único cifrado com AES-256-GCM e chave derivada por scrypt (N = 2^17, r = 8, p = 1), aberta com senha + TOTP; ocultação e exclusão de atributos; contrato `DIDRegistry` com operações do dono sob *timelock*, recuperação social por limiar de guardiões, veto e desativação; rotação de chave mantendo o DID; exportação/importação cifrada; resolução do DID só pela cadeia; e "Excluir identidade" com comprovante sem dado pessoal. Evidências em `tests/epico1/` (um arquivo por propriedade).
+
+**Épico 2 entregue (US06, US07, US08, US21 e US22):** credencial KYC no modelo W3C VC 2.0 com uma *disclosure* `[sal, nome, valor]` por atributo (regra do SD-JWT, conferida contra os vetores da RFC 9901) e só os *digests* na credencial; assinatura do banco sobre o hash canônico e âncora do hash em `CredentialStatus`, aceita só de emissor do `IssuerRegistry`; o banco calcula `maior_de_18`, converte a renda em faixa, recusa menores de 18 anos e descarta os sais. A carteira revela só as *disclosures* escolhidas (atributos ocultos ou excluídos não saem) e assina o vínculo com o *challenge* do verificador. A fintech checa formato, *challenge* de uso único, assinatura do emissor, registro do emissor, validade, revogação, *disclosures*, consentimento do pedido e assinatura do titular, e recusa com o motivo. Retificação por reemissão: a carteira pede, o banco revalida, emite nova credencial e revoga a anterior. Evidências em `tests/epico2/`.
 
 A interface Streamlit (abas Carteira, Banco e Fintech) é construída de forma incremental ao longo dos épicos.
 
@@ -200,6 +202,7 @@ O código é importado sempre como pacote (`from ssi_poc4.identity import ...`, 
 ```bash
 pytest -m "not llm"                       # sem Ollama real (é o que roda no CI)
 pytest tests/epico1 -v                    # só o Épico 1 (requer solc 0.8.24 instalado)
+pytest tests/epico2 -v                    # só o Épico 2
 pytest -m llm                             # com Ollama rodando (testes do agente real)
 docker compose --profile test run --rm tests    # o mesmo, dentro do Docker
 ```
@@ -241,9 +244,9 @@ streamlit run app/streamlit_app.py
 
 **Teste prático (roteiro):**
 1. Na aba **Carteira**, crie a identidade (DID) e proteja-a com senha e TOTP (cadastre o segredo exibido num aplicativo autenticador). Nas subabas, teste o Épico 1: atributos (ocultar/excluir), rotação de chave, guardiões simulados (2 de 3) com veto e recuperação, exportação cifrada e "Excluir identidade". O expansor "Relógio da cadeia" avança o tempo do nó local para simular `OWNER_DELAY` e `RECOVERY_DELAY`; na aba **Fintech**, "Resolver DID" mostra o documento DID lido só da cadeia.
-2. Na aba **Banco**, emita a credencial KYC para o DID do titular.
-3. Na aba **Fintech**, solicite `renda_faixa` e `maior_de_18` para "análise de crédito, 30 dias".
-4. Na aba **Carteira**, aprove o pedido: apenas esses dois atributos serão revelados.
+2. Na aba **Banco**, emita a credencial KYC para o DID do titular (com a carteira aberta, ela é entregue direto; o botão "Preencher com dados sintéticos" usa o Faker). Teste a recusa com uma data de nascimento de menor de 18 anos.
+3. Na aba **Fintech**, envie um pedido de `maior_de_18` e `renda_faixa` para "Análise de crédito".
+4. Na aba **Carteira → Credenciais**, escolha o que revelar e apresente; volte à **Fintech** e verifique: só esses dois atributos chegam. "Reenviar a mesma apresentação" demonstra a recusa por *replay*; revogar no **Banco** ou remover o banco do `IssuerRegistry` faz a próxima verificação ser recusada com o motivo. Em **Credenciais → Solicitar correção**, peça a retificação; o banco atende, reemite e revoga a anterior.
 5. No chat do agente, envie *"Meu CPF é 123.456.789-09, posso pedir crédito?"*: o LLM receberá apenas `<CPF_1>`. Peça uma informação que não foi consentida e o agente deverá negar o acesso.
 
 ---
