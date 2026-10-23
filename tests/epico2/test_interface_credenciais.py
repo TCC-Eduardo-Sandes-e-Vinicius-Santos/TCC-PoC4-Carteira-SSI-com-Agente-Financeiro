@@ -41,6 +41,39 @@ def _erros(at):
     return [e.value for e in at.error if not e.value.startswith("Apresentação **recusada**")]
 
 
+def _tem_pedido_na_carteira(at):
+    return any(b.label in ("Apresentar à fintech", "Recusar pedido") for b in at.button)
+
+
+def _criar_e_emitir(at):
+    next(t for t in at.text_input if t.label.startswith("Senha (12+")).input(SENHA)
+    next(t for t in at.text_input if t.label == "Confirme a senha").input(SENHA)
+    _clicar(at, "Criar identidade")
+    _clicar(at, "Emitir credencial")
+    return at.session_state["carteira_sessao"]
+
+
+def test_titular_recusa_o_pedido(app):
+    at = app.run()
+    sessao = _criar_e_emitir(at)
+    _clicar(at, "Enviar pedido ao titular")
+    assert _tem_pedido_na_carteira(at)
+
+    _clicar(at, "Recusar pedido")
+    assert not _erros(at), _erros(at)
+    assert at.session_state["pedido_fintech"]["situacao"] == "recusado"
+    assert "apresentacao" not in at.session_state
+    assert not _tem_pedido_na_carteira(at)
+    assert any("recusou o pedido" in w.value for w in at.warning)
+    assert not any(b.label == "Verificar apresentação" for b in at.button)
+    assert sessao.carteira.historico[-1]["tipo"] == "pedido_recusado"
+
+    # Um novo pedido volta a aparecer na Carteira
+    _clicar(at, "Enviar pedido ao titular")
+    assert at.session_state["pedido_fintech"]["situacao"] == "pendente"
+    assert _tem_pedido_na_carteira(at)
+
+
 def test_fluxo_de_credenciais_pela_interface(app):
     at = app.run()
     next(t for t in at.text_input if t.label.startswith("Senha (12+")).input(SENHA)
@@ -61,6 +94,10 @@ def test_fluxo_de_credenciais_pela_interface(app):
     # Titular apresenta (só o pedido) e a fintech verifica
     _clicar(at, "Apresentar à fintech")
     assert len(at.session_state["apresentacao"]["disclosures"]) == 2
+    # Pedido respondido sai da Carteira; a fintech o vê como respondido
+    assert at.session_state["pedido_fintech"]["situacao"] == "respondido"
+    assert not _tem_pedido_na_carteira(at)
+    assert any("respondido pelo titular" in c.value for c in at.caption)
     _clicar(at, "Verificar apresentação")
     resultado = at.session_state["resultado_verificacao"]
     assert resultado["valido"], resultado["motivo"]

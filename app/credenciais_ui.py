@@ -28,6 +28,9 @@ RESULTADO = "resultado_verificacao"
 SOLICITACOES = "solicitacoes_banco"
 ENTREGA = "entrega_pendente"
 
+# Situação do pedido da fintech no "canal" (sessão): só o pendente aparece na Carteira.
+PENDENTE, RESPONDIDO, RECUSADO = "pendente", "respondido", "recusado"
+
 EXEMPLO = {
     "nome_completo": "Maria Sintética da Silva",
     "cpf": "529.982.247-25",
@@ -241,7 +244,8 @@ def fintech_ui() -> None:
     if enviar:
 
         def criar() -> None:
-            st.session_state[PEDIDO] = fintech.criar_pedido(atributos, finalidade).para_dict()
+            pedido = fintech.criar_pedido(atributos, finalidade).para_dict()
+            st.session_state[PEDIDO] = {**pedido, "situacao": PENDENTE}
             st.session_state.pop(APRESENTACAO, None)
             st.session_state.pop(RESULTADO, None)
 
@@ -249,13 +253,20 @@ def fintech_ui() -> None:
 
     pedido = st.session_state.get(PEDIDO)
     if pedido:
+        situacao = {
+            PENDENTE: "aguardando o titular",
+            RESPONDIDO: "respondido pelo titular",
+            RECUSADO: "recusado pelo titular",
+        }[pedido.get("situacao", PENDENTE)]
         st.caption(
-            f"Pedido ativo: {', '.join(_rotulo(a) for a in pedido['atributos'])} · "
-            f"finalidade “{pedido['finalidade']}” · "
+            f"Pedido: {', '.join(_rotulo(a) for a in pedido['atributos'])} · "
+            f"finalidade “{pedido['finalidade']}” · **{situacao}** · "
             f"challenge válido até {_quando(pedido['expira_em'])}"
         )
     apresentacao = st.session_state.get(APRESENTACAO)
-    if apresentacao:
+    if pedido and pedido.get("situacao") == RECUSADO:
+        st.warning("O titular recusou o pedido: nenhum dado foi compartilhado.")
+    elif apresentacao:
         col1, col2 = st.columns(2)
         if col1.button("Verificar apresentação", type="primary"):
             st.session_state[RESULTADO] = asdict(fintech.verificar(apresentacao))
@@ -309,8 +320,8 @@ def aba_credenciais(sessao) -> None:
 
 def _responder_pedido(sessao) -> None:
     pedido = st.session_state.get(PEDIDO)
-    if not pedido:
-        return
+    if not pedido or pedido.get("situacao", PENDENTE) != PENDENTE:
+        return  # nenhum pedido, ou já respondido/recusado: some da Carteira
     c = sessao.carteira
     cred_id = c.credenciais[-1]["id"]
     st.markdown("#### Pedido de dados recebido")
@@ -327,16 +338,33 @@ def _responder_pedido(sessao) -> None:
         "Só as disclosures escolhidas saem da carteira. Atributos ocultos não aparecem aqui. "
         "No Épico 3, a aprovação gera um recibo de consentimento registrado na cadeia."
     )
-    if st.button("Apresentar à fintech", type="primary"):
+    col1, col2 = st.columns(2)
+    if col1.button("Apresentar à fintech", type="primary"):
 
         def apresentar() -> None:
             st.session_state[APRESENTACAO] = holder.criar_apresentacao(
                 c, cred_id, escolhidos, pedido
             )
+            st.session_state[PEDIDO] = {**pedido, "situacao": RESPONDIDO}
             st.session_state.pop(RESULTADO, None)
             sessao.salvar()
 
         _executar(apresentar, "Apresentação enviada. Veja o resultado na aba Fintech.")
+    if col2.button("Recusar pedido"):
+
+        def recusar() -> None:
+            st.session_state[PEDIDO] = {**pedido, "situacao": RECUSADO}
+            st.session_state.pop(APRESENTACAO, None)
+            st.session_state.pop(RESULTADO, None)
+            c.registrar_evento(
+                "pedido_recusado",
+                verificador=pedido["verificador"],
+                finalidade=pedido["finalidade"],
+                atributos=list(pedido["atributos"]),
+            )
+            sessao.salvar()
+
+        _executar(recusar, "Pedido recusado. Nenhum dado foi enviado à fintech.")
 
 
 def _solicitar_correcao(sessao) -> None:
