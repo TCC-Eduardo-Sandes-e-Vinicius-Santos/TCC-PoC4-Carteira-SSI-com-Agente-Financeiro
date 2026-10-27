@@ -10,7 +10,7 @@ import credenciais_ui
 import ssi_poc4
 from ssi_poc4 import paths
 
-st.set_page_config(page_title="PoC4 - Carteira SSI", page_icon="O", layout="wide")
+st.set_page_config(page_title="Carteira SSI", page_icon="O", layout="wide")
 
 
 @st.cache_data(ttl=10)
@@ -35,7 +35,7 @@ def contratos_compilados() -> list[str]:
     return json.loads(manifesto.read_text(encoding="utf-8")).get("contracts", [])
 
 
-st.title("PoC4 - Carteira SSI com Agente Financeiro")
+st.title("Carteira SSI com Agente Financeiro")
 st.caption(f"ssi_poc4 {ssi_poc4.__version__} | dados sintéticos | papéis simulados")
 
 with st.sidebar:
