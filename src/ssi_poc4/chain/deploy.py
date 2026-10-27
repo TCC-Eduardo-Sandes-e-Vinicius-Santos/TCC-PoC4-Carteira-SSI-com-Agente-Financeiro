@@ -2,7 +2,8 @@
 
 Uso::
 
-    python -m ssi_poc4.chain.deploy          # implanta (ou reaproveita) o DIDRegistry
+    python -m ssi_poc4.chain.deploy   # implanta (ou reaproveita) DIDRegistry, IssuerRegistry
+                                      # e CredentialStatus
 
 Com ``SSI_CHAIN_BACKEND=rpc`` o endereço implantado é guardado em
 ``$SSI_DATA_DIR/implantacoes.json`` (por ``chainId``) e reaproveitado enquanto
@@ -112,16 +113,74 @@ def obter_did_registry(
     return RegistroDID(cliente, contrato)
 
 
+def _salvo_valido(cliente: ClienteCadeia, nome: str) -> str | None:
+    salvo = _ler_implantacoes().get(str(cliente.chain_id), {}).get(nome)
+    if salvo and cliente.w3.eth.get_code(to_checksum_address(salvo)):
+        return to_checksum_address(salvo)
+    return None
+
+
+def obter_infraestrutura(
+    cliente: ClienteCadeia,
+    *,
+    owner_delay: int | None = None,
+    recovery_delay: int | None = None,
+    artefatos: Path | None = None,
+):
+    """``DIDRegistry``, ``IssuerRegistry`` e ``CredentialStatus`` ligados entre si.
+
+    Com nó persistente, reaproveita as implantações salvas enquanto o
+    ``CredentialStatus`` apontar para os mesmos registros; senão, reimplanta o que
+    for preciso. O administrador do ``IssuerRegistry`` é a conta que implanta
+    (conta de desenvolvimento do nó: papel de regulador simulado).
+    """
+    from ssi_poc4.chain.credenciais import Infraestrutura, RegistroEmissores, StatusCredenciais
+
+    registro = obter_did_registry(
+        cliente, owner_delay=owner_delay, recovery_delay=recovery_delay, artefatos=artefatos
+    )
+    persistente = not cliente.eh_eth_tester
+
+    endereco = _salvo_valido(cliente, "IssuerRegistry") if persistente else None
+    if endereco:
+        emissores = contrato_em(cliente, "IssuerRegistry", endereco, artefatos)
+    else:
+        emissores = implantar(cliente, "IssuerRegistry", artefatos=artefatos)
+        if persistente:
+            _gravar_implantacao(cliente.chain_id, "IssuerRegistry", emissores.address)
+
+    endereco = _salvo_valido(cliente, "CredentialStatus") if persistente else None
+    status = contrato_em(cliente, "CredentialStatus", endereco, artefatos) if endereco else None
+    if status is None or (
+        status.functions.dids().call() != registro.endereco
+        or status.functions.issuers().call() != emissores.address
+    ):
+        status = implantar(
+            cliente, "CredentialStatus", emissores.address, registro.endereco, artefatos=artefatos
+        )
+        if persistente:
+            _gravar_implantacao(cliente.chain_id, "CredentialStatus", status.address)
+
+    return Infraestrutura(
+        registro_did=registro,
+        emissores=RegistroEmissores(cliente, emissores),
+        status=StatusCredenciais(cliente, status),
+    )
+
+
 def main() -> int:
     try:
-        registro = obter_did_registry(ClienteCadeia.do_ambiente())
+        infra = obter_infraestrutura(ClienteCadeia.do_ambiente())
     except (ErroCadeia, FileNotFoundError) as exc:
         print(f"Falha na implantação: {exc}", file=sys.stderr)
         return 1
+    registro = infra.registro_did
     print(
         f"DIDRegistry em {registro.endereco} (chainId {registro.cliente.chain_id}, "
         f"OWNER_DELAY={registro.owner_delay}s, RECOVERY_DELAY={registro.recovery_delay}s)"
     )
+    print(f"IssuerRegistry em {infra.emissores.endereco}")
+    print(f"CredentialStatus em {infra.status.endereco}")
     return 0
 
 

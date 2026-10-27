@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from ssi_poc4 import paths
 from ssi_poc4.chain.client import ClienteCadeia, conectar
-from ssi_poc4.chain.compile import compile_contracts
 from ssi_poc4.chain.deploy import obter_did_registry
 from ssi_poc4.identity import mfa
 from ssi_poc4.identity.keys import gerar_par_de_chaves
@@ -15,21 +13,6 @@ from ssi_poc4.identity.wallet_store import SessaoCarteira
 OWNER_DELAY = 48 * 3600
 RECOVERY_DELAY = 24 * 3600
 SENHA = "Carteira-Forte#2026"
-
-
-@pytest.fixture(scope="session")
-def artefatos(tmp_path_factory):
-    """Compila contracts/*.sol uma vez por sessão (requer solc 0.8.24 instalado)."""
-    destino = tmp_path_factory.mktemp("contracts-build")
-    try:
-        nomes = compile_contracts(paths.contracts_dir(), destino)
-    except Exception as exc:  # solc ausente: falha com instrução, não pula
-        pytest.fail(
-            f"Não foi possível compilar os contratos ({exc}). "
-            "Instale o solc: python -c \"import solcx; solcx.install_solc('0.8.24')\""
-        )
-    assert "DIDRegistry" in nomes
-    return destino
 
 
 @pytest.fixture(autouse=True)

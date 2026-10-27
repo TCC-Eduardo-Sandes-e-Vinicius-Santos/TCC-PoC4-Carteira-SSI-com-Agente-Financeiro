@@ -189,7 +189,6 @@ class Carteira:
         if nome not in self.atributos:
             raise KeyError(nome)
         self.atributos[nome]["oculto"] = oculto
-        
 
     def excluir_atributo(self, nome: str) -> None:
         """Remove o atributo da carteira (e as *disclosures* com esse nome)."""
@@ -214,7 +213,14 @@ class Carteira:
 
 
 def _nome_disclosure(disclosure: Any) -> str | None:
-    """Nome do atributo numa disclosure ``[sal, nome, valor]`` ou ``{"nome": ...}``."""
+    """Nome do atributo numa disclosure: string base64url do SD-JWT (formato da
+    credencial, ver ``credentials.sd``), array ``[sal, nome, valor]`` ou ``{"nome": ...}``."""
+    if isinstance(disclosure, str):
+        try:
+            texto = base64.urlsafe_b64decode(disclosure + "=" * (-len(disclosure) % 4))
+            disclosure = json.loads(texto.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return None
     if isinstance(disclosure, (list, tuple)) and len(disclosure) == 3:
         return disclosure[1]
     if isinstance(disclosure, dict):

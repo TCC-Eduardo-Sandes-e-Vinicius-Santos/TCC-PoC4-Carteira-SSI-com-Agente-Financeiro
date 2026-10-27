@@ -6,10 +6,11 @@ import os
 import streamlit as st
 
 import carteira_ui  # mesmo diretório (app/), que o Streamlit põe no sys.path
+import credenciais_ui
 import ssi_poc4
 from ssi_poc4 import paths
 
-st.set_page_config(page_title="PoC4 - Carteira SSI", page_icon="O", layout="wide")
+st.set_page_config(page_title="Carteira SSI", page_icon="O", layout="wide")
 
 
 @st.cache_data(ttl=10)
@@ -34,7 +35,7 @@ def contratos_compilados() -> list[str]:
     return json.loads(manifesto.read_text(encoding="utf-8")).get("contracts", [])
 
 
-st.title("PoC4 - Carteira SSI com Agente Financeiro")
+st.title("Carteira SSI com Agente Financeiro")
 st.caption(f"ssi_poc4 {ssi_poc4.__version__} | dados sintéticos | papéis simulados")
 
 with st.sidebar:
@@ -55,7 +56,8 @@ with carteira:
     carteira_ui.renderizar()
     st.caption("Épico 3 acrescentará consentimentos e histórico de acessos a esta aba.")
 with banco:
-    st.info("Épico 2: emissão da credencial KYC com divulgação seletiva.")
+    credenciais_ui.banco_ui()
 with fintech:
+    credenciais_ui.fintech_ui()
+    st.divider()
     carteira_ui.resolver_did_ui()
-    st.info("Épico 2: pedido de atributos, verificação e revogação.")

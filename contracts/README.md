@@ -60,6 +60,20 @@ Decisões de implementação que complementam as regras acima:
 - **Erros customizados** (`NotOwner`, `NotGuardian`, `Deactivated`, `TooEarly`, `RecoveryPending`, `AlreadyVoted`, `StaleOperation`...): o cliente Python (`ssi_poc4.chain.client`) os traduz para `TransacaoRevertida.erro`.
 - **Resolução:** `RegistroDID.resolver(did)` monta o documento DID só a partir da cadeia (método `EcdsaSecp256k1RecoveryMethod2020` com o dono atual; DID desativado fica sem método de verificação).
 
+## `IssuerRegistry.sol` e `CredentialStatus.sol` (Épico 2)
+
+| Função                                           | Quem                                  | Observações                                                                  |
+| ------------------------------------------------ | ------------------------------------- | ---------------------------------------------------------------------------- |
+| `IssuerRegistry.addIssuer(did)` / `removeIssuer` | administrador                         | Na PoC, quem implanta (regulador simulado); `transferAdmin` troca o admin    |
+| `IssuerRegistry.isTrusted(did)`                  | leitura                               | O emissor é o **endereço do DID**, não a chave atual                         |
+| `CredentialStatus.anchor(did, hash, validUntil)` | chave que controla o DID do emissor   | Exige emissor confiável; grava emissor, `signer`, datas; hash único          |
+| `CredentialStatus.revoke(hash)`                  | chave que controla o DID do emissor   | Funciona mesmo se o emissor saiu do registro (precisa revogar o que emitiu)  |
+| `CredentialStatus.statusOf(hash)`                | leitura                               | Emissor, `signer`, ancorada em, válida até, revogada, revogada em            |
+
+Erros: `NotAdmin`, `AlreadyTrusted`, `NotTrusted` (registro); `NotTrustedIssuer`, `NotIssuerController`, `AlreadyAnchored`, `NotAnchored`, `AlreadyRevoked`, `InvalidValidity` (status).
+
+O `CredentialStatus` recebe na implantação os endereços do `IssuerRegistry` e do `DIDRegistry` e os consulta por interfaces mínimas (`isTrusted`, `identityOwner`). Nenhum dos dois contratos recebe o DID do titular nem valores de atributos: o hash é calculado sobre os *digests* com sal (teste `tests/epico2/test_protecao.py`).
+
 ## Correlação por remetente
 
 Transações enviadas pelo próprio endereço do titular ligam o DID ao horário de cada ação. Para reduzir isso, `ConsentRegistry` e `AuditLog` aceitam registros enviados por um **relayer** (o verificador, que tem interesse no registro), com a autorização do titular assinada fora da cadeia (EIP-712). Só as operações do `DIDRegistry` partem do endereço do titular.

@@ -131,11 +131,14 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] A credencial deve seguir o modelo W3C VC 2.0 (`@context` v2, `type`, `issuer`, `holder`, `validFrom`, `validUntil` e `proof`).
-[ ] Cada atributo deve virar uma *disclosure* `[salt, nome, valor]` (array JSON em base64url, salt aleatório de 16 bytes); a credencial contém apenas os *digests* `base64url(sha256(disclosure))` em `_sd`, como no SD-JWT.
-[ ] Um teste deve conferir o *digest* contra um vetor de exemplo do SD-JWT (RFC 9901).
-[ ] O hash da credencial deve ser ancorado em `CredentialStatus`.
-[ ] O emissor deve constar no `IssuerRegistry`; credenciais de emissores não registrados devem ser rejeitadas na verificação.
+[x] A credencial deve seguir o modelo W3C VC 2.0 (`@context` v2, `type`, `issuer`, `holder`, `validFrom`, `validUntil` e `proof`).
+[x] Cada atributo deve virar uma *disclosure* `[salt, nome, valor]` (array JSON em base64url, salt aleatório de 16 bytes); a credencial contém apenas os *digests* `base64url(sha256(disclosure))` em `_sd`, como no SD-JWT.
+[x] Um teste deve conferir o *digest* contra um vetor de exemplo do SD-JWT (RFC 9901).
+[x] O hash da credencial deve ser ancorado em `CredentialStatus`.
+[x] O emissor deve constar no `IssuerRegistry`; credenciais de emissores não registrados devem ser rejeitadas na verificação.
+
+
+**Evidência:** `tests/epico2/test_emissao.py`; `credentials/issuer.py`, `credentials/sd.py`, `contracts/IssuerRegistry.sol`, `contracts/CredentialStatus.sol`.
 
 ---
 
@@ -145,10 +148,13 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] A carteira deve permitir escolher quais *disclosures* incluir na apresentação.
-[ ] O verificador deve conseguir validar os atributos revelados sem receber os demais.
-[ ] Deve existir o predicado `maior_de_18` e a faixa `renda_faixa`, evitando a divulgação de data de nascimento e renda exata.
-[ ] A apresentação não deve permitir deduzir, a partir dos hashes, os valores dos atributos não revelados.
+[x] A carteira deve permitir escolher quais *disclosures* incluir na apresentação.
+[x] O verificador deve conseguir validar os atributos revelados sem receber os demais.
+[x] Deve existir o predicado `maior_de_18` e a faixa `renda_faixa`, evitando a divulgação de data de nascimento e renda exata.
+[x] A apresentação não deve permitir deduzir, a partir dos hashes, os valores dos atributos não revelados.
+
+
+**Evidência:** `tests/epico2/test_minimizacao.py`; `credentials/holder.py` (`criar_apresentacao`).
 
 ---
 
@@ -158,9 +164,12 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] O verificador deve checar: assinatura do emissor, emissor registrado, validade, revogação, hash de cada *disclosure*, consentimento vigente e *challenge* assinado pelo titular.
-[ ] Qualquer falha deve rejeitar a apresentação com o motivo indicado.
-[ ] Uma apresentação reutilizada com *challenge* antigo deve ser rejeitada.
+[x] O verificador deve checar: assinatura do emissor, emissor registrado, validade, revogação, hash de cada *disclosure*, consentimento vigente e *challenge* assinado pelo titular. *(No Épico 2, o consentimento é conferido pelo vínculo assinado pelo titular: só atributos pedidos, para a finalidade do pedido. A consulta ao `ConsentRegistry` entra no Épico 3 pelo ponto de extensão `consulta_consentimento`.)*
+[x] Qualquer falha deve rejeitar a apresentação com o motivo indicado.
+[x] Uma apresentação reutilizada com *challenge* antigo deve ser rejeitada.
+
+
+**Evidência:** `tests/epico2/test_verificacao.py`; `credentials/verifier.py`.
 
 ---
 
@@ -349,11 +358,14 @@ As histórias abaixo tornam implementáveis as medidas de privacidade do PPSI 2.
 
 #### Critérios de Aceitação
 
-[ ] A carteira deve permitir solicitar a correção de um atributo ao banco.
-[ ] O emissor deve validar o novo valor (CPF com dígito verificador, domínio dos enums, coerência entre `data_nascimento` e `maior_de_18`) antes de emitir.
-[ ] O emissor deve emitir nova credencial e revogar o hash da anterior em `CredentialStatus`.
-[ ] O verificador deve rejeitar apresentações da credencial revogada.
-[ ] Valores inválidos devem ser rejeitados com mensagem clara.
+[x] A carteira deve permitir solicitar a correção de um atributo ao banco.
+[x] O emissor deve validar o novo valor (CPF com dígito verificador, domínio dos enums, coerência entre `data_nascimento` e `maior_de_18`) antes de emitir.
+[x] O emissor deve emitir nova credencial e revogar o hash da anterior em `CredentialStatus`.
+[x] O verificador deve rejeitar apresentações da credencial revogada.
+[x] Valores inválidos devem ser rejeitados com mensagem clara.
+
+
+**Evidência:** `tests/epico2/test_retificacao.py`; `Emissor.retificar`, `holder.solicitar_retificacao`.
 
 ---
 
@@ -363,9 +375,12 @@ As histórias abaixo tornam implementáveis as medidas de privacidade do PPSI 2.
 
 #### Critérios de Aceitação
 
-[ ] O emissor deve recusar a emissão quando `maior_de_18` for falso.
-[ ] Um teste automatizado deve verificar a recusa para uma data de nascimento de menor.
-[ ] A decisão deve constar no RIPD e no registro de operações.
+[x] O emissor deve recusar a emissão quando `maior_de_18` for falso.
+[x] Um teste automatizado deve verificar a recusa para uma data de nascimento de menor.
+[x] A decisão deve constar no RIPD e no registro de operações.
+
+
+**Evidência:** `tests/epico2/test_maioridade.py`; `credentials/schema.py` (`montar_claims`); RIPD (R10) e `registro-de-operacoes.yaml` (OP-02, `regras`).
 
 ---
 
