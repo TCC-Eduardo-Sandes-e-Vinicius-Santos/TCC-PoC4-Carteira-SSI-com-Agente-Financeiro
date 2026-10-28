@@ -6,7 +6,7 @@
 Este documento descreve o funcionamento interno da PoC: os módulos que a compõem, como se comunicam, o fluxo desde a criação da identidade pelo titular até a verificação de uma credencial por um terceiro, e as decisões de design de segurança e privacidade adotadas, em especial: (i) o uso de blockchain apenas como âncora de confiança, sem armazenar dado pessoal; (ii) a divulgação seletiva por hash com sal; e (iii) a atuação de um agente de IA local que nunca recebe dados pessoais em claro. A finalidade do tratamento é viabilizar a verificação de identidade financeira (KYC) com controle do titular sobre seus dados. A implementação não compartilha dados com terceiros nem realiza transferência internacional.
 </div>
 
-> **Status:** Épicos 1 (Identidade) e 2 (Credenciais) implementados e testados (`tests/epico1/`, `tests/epico2/`): `identity/`, `chain/`, `credentials/`, `contracts/DIDRegistry.sol`, `IssuerRegistry.sol` e `CredentialStatus.sol`, além da eliminação (`privacy/deletion.py`). Os trechos dos Épicos 3 e 4 continuam como desenho-alvo e serão atualizados conforme forem implementados.
+> **Status:** Épicos 1 a 3 implementados e testados (`tests/epico1/` a `tests/epico3/`, `tests/conformidade/`): `identity/`, `chain/`, `credentials/`, `consent/`, `privacy/` e `incident/`, e os cinco contratos (`DIDRegistry`, `IssuerRegistry`, `CredentialStatus`, `ConsentRegistry` e `AuditLog`). O trecho do Épico 4 (`agent/`) continua como desenho-alvo.
 
 ---
 
@@ -148,10 +148,17 @@ Arquivos: `schema.py` (atributos e validações), `sd.py` (disclosures, digests 
 
 ### `consent/` - Consentimento e Auditoria
 
-- **Recibo de consentimento:** JSON com DID do titular, DID do verificador, atributos, finalidade, validade e nonce, assinado com a chave do titular. Apenas o hash vai ao `ConsentRegistry` (*Assinar Permissões*).
-- **Quem envia a transação:** o registro do consentimento e dos eventos de auditoria é enviado por um *relayer* (o verificador, que tem interesse no registro), com a autorização do titular assinada fora da cadeia (EIP-712). Assim o endereço do titular não aparece como remetente, o que reduz a ligação entre o DID e o horário de cada ação. Só as operações do `DIDRegistry` partem do endereço do titular.
-- **Revogação:** o titular registra a revogação na cadeia; o verificador e o agente passam a negar acesso.
-- **Auditoria:** cada acesso a atributo gera um evento cujo hash é gravado no `AuditLog`; o detalhe fica no histórico local da carteira, exibido ao titular (**Acesso**).
+- `aviso.py` (US23): versão do aviso lida da linha `**Versão:**` do próprio `aviso-de-privacidade.md`; sem aceite da versão atual não há consentimento, e versão nova pede novo aceite.
+- `recibos.py` (US09, US10): o **recibo de consentimento** é um JSON com DID do titular, DID do verificador, atributos, finalidade, `emitido_em`, `valido_ate` (prazo proposto no pedido), `nonce` aleatório e `notice_version`. O hash canônico do recibo é autorizado pelo titular numa assinatura **EIP-712** `Consent(holder, verifier, receiptHash, validUntil)` (*Assinar Permissões*). Recibo expirado é tratado como inexistente.
+- **Quem envia a transação:** o verificador registra o recibo no `ConsentRegistry` ao receber a apresentação (*relayer* da autorização do titular); a revogação é assinada pelo titular (EIP-712 `Revocation`) e enviada por um *relayer* (na PoC, a conta de desenvolvimento do nó). Assim o endereço do titular não aparece como remetente, o que reduz a ligação entre o DID e o horário de cada ação. Só as operações do `DIDRegistry` partem do endereço do titular. Se o recibo ainda não tinha sido registrado, a carteira o registra antes de revogar, para a autorização não ser reaproveitada.
+- **Vigência na cadeia:** `ConsentRegistry.isValid` exige registro, não revogação, prazo, verificador correto e DID do titular ativo (desativar o DID invalida todos os consentimentos).
+- `auditoria.py` (US03, US11): cada apresentação gera um evento local (verificador, finalidade, nomes dos atributos, hash do recibo, data e um **sal**). O hash do evento vai no vínculo assinado pelo titular e o verificador o grava no `AuditLog` após verificar; sem o sal o hash não revela nada. A carteira compara o histórico local com a cadeia (integridade e confirmação de cada acesso).
+
+### `privacy/` e `incident/` - Direitos do titular e incidentes
+
+- `export.py` (US24): "Meus dados" (atributos, credenciais com *disclosures*, recibos, acessos, histórico e, por operação, finalidade, base legal e retenção do `registro-de-operacoes.yaml`) e exportação em JSON; segredos só na exportação cifrada.
+- `retention.py` (US25): expurgo na carteira (recibos e histórico fora do prazo) e no verificador (dados cujo consentimento acabou), com eventos sem dado pessoal; prazos em `config/retencao.yaml`.
+- `incident/drill.py` (US26): simula C1, C3 e C4 em cadeia isolada, executa a contenção com os componentes reais e gera registro sem dado pessoal e rascunho de comunicação.
 
 ### `agent/` - Agente de IA Local
 

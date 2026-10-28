@@ -1,6 +1,6 @@
 # Registro das Operações de Tratamento de Dados Pessoais
 
-**Versão:** 0.1 (rascunho pré-implementação) | **Medidas PPSI:** 19.2, 19.3, 19.4 (apoia 23.1, 23.2, 25.1)
+**Versão:** 0.2 | **Revisão:** 2026-10-22 | **Medidas PPSI:** 19.2, 19.3, 19.4 (apoia 23.1, 23.2, 25.1)
 
 <div align="justify">&emsp;&emsp;
 Este registro descreve cada operação de tratamento de dados pessoais da PoC4, da coleta ao descarte, conforme o art. 37 da LGPD e o Controle 19 do PPSI 2.0. Os papéis de controlador e de titular são <strong>simulados</strong>: não há controlador real nem titulares reais, e todos os dados são sintéticos (Faker). A versão legível por máquina está em <code>registro-de-operacoes.yaml</code> e é verificada por teste contra o esquema da credencial e os contratos (US28).

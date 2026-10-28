@@ -74,6 +74,21 @@ Erros: `NotAdmin`, `AlreadyTrusted`, `NotTrusted` (registro); `NotTrustedIssuer`
 
 O `CredentialStatus` recebe na implantação os endereços do `IssuerRegistry` e do `DIDRegistry` e os consulta por interfaces mínimas (`isTrusted`, `identityOwner`). Nenhum dos dois contratos recebe o DID do titular nem valores de atributos: o hash é calculado sobre os *digests* com sal (teste `tests/epico2/test_protecao.py`).
 
+## `ConsentRegistry.sol` e `AuditLog.sol` (Épico 3)
+
+| Função                                                          | Quem                          | Observações                                                                      |
+| --------------------------------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------- |
+| `ConsentRegistry.register(holder, verifier, hash, validUntil, sig)` | qualquer conta (*relayer*) | `sig`: EIP-712 `Consent` da chave que hoje controla o DID do titular            |
+| `ConsentRegistry.revoke(hash, sig)`                             | qualquer conta (*relayer*)    | `sig`: EIP-712 `Revocation` do titular; revogação é definitiva                   |
+| `ConsentRegistry.isValid(hash, verifier)`                       | leitura                       | Registrado, não revogado, no prazo, verificador certo e DID do titular ativo     |
+| `ConsentRegistry.statusOf(hash)`                                | leitura                       | Titular, verificador, validade, registrado em, revogado, revogado em              |
+| `AuditLog.record(eventHash)`                                    | verificador                   | Uma vez por hash; guarda remetente e data                                        |
+| `AuditLog.recordOf(eventHash)` / `count()`                      | leitura                       | Trilha pública, só hashes                                                         |
+
+Domínio EIP-712: `name = "PoC4ConsentRegistry"`, `version = "1"`, `chainId` e o endereço do contrato. Assinaturas maleáveis (`s` na metade alta) são recusadas. Erros: `AlreadyRegistered`, `NotRegistered`, `AlreadyRevoked`, `InvalidSignature`, `InvalidValidity`, `AlreadyRecorded`, `EmptyHash`.
+
+O DID do titular aparece como parâmetro do `ConsentRegistry` (pseudônimo, como no `DIDRegistry`), mas nunca como remetente; o recibo em si (atributos, finalidade) e os eventos de acesso ficam fora da cadeia, representados só por hashes.
+
 ## Correlação por remetente
 
 Transações enviadas pelo próprio endereço do titular ligam o DID ao horário de cada ação. Para reduzir isso, `ConsentRegistry` e `AuditLog` aceitam registros enviados por um **relayer** (o verificador, que tem interesse no registro), com a autorização do titular assinada fora da cadeia (EIP-712). Só as operações do `DIDRegistry` partem do endereço do titular.

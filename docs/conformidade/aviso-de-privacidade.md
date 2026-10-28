@@ -1,6 +1,6 @@
 # Aviso de Privacidade
 
-**Versão:** 1.0 | **Medidas PPSI:** 25.1, 25.6 (apoia 25.4)
+**Versão:** 1.0 | **Revisão:** 2026-10-22 | **Medidas PPSI:** 25.1, 25.6 (apoia 25.4)
 
 > Este aviso é exibido na carteira antes do primeiro consentimento e pode ser reaberto a qualquer momento. A versão aceita é registrada no recibo de consentimento (campo `notice_version`). Todos os dados desta PoC são sintéticos e os papéis de banco e fintech são simulados.
 
@@ -87,4 +87,4 @@ Cada nova versão tem número próprio e a carteira pede um novo aceite antes de
 
 | Versão | Data                   | Alteração      |
 | ------ | ---------------------- | -------------- |
-| 1.0    | A preencher na emissão | Versão inicial |
+| 1.0    | 2026-10-22             | Versão inicial |

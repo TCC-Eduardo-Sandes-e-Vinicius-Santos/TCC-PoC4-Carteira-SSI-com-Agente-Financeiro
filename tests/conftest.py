@@ -7,7 +7,7 @@ import pytest
 from ssi_poc4 import paths
 from ssi_poc4.chain.compile import compile_contracts
 
-CONTRATOS = {"DIDRegistry", "IssuerRegistry", "CredentialStatus"}
+CONTRATOS = {"DIDRegistry", "IssuerRegistry", "CredentialStatus", "ConsentRegistry", "AuditLog"}
 
 
 @pytest.fixture(scope="session")

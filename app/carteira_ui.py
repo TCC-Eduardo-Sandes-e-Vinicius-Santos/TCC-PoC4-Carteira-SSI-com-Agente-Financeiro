@@ -25,7 +25,14 @@ from ssi_poc4.privacy.deletion import ErroEliminacao, excluir_identidade
 
 CHAVE_SESSAO = "carteira_sessao"
 ARQUIVO_GUARDIOES = "guardioes-simulados.json"
-ERROS_ESPERADOS = (ErroCarteira, ErroCadeia, ErroEliminacao, ValueError, KeyError)
+ERROS_ESPERADOS = (
+    ErroCarteira,
+    ErroCadeia,
+    ErroEliminacao,
+    ValueError,
+    KeyError,
+    PermissionError,
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -91,7 +98,14 @@ def _tela_inicial() -> None:
         if abrir:
 
             def abrir_carteira() -> None:
-                st.session_state[CHAVE_SESSAO] = SessaoCarteira.abrir(senha, codigo, caminho)
+                sessao = SessaoCarteira.abrir(senha, codigo, caminho)
+                infra = infra_ou_erro()
+                if infra is not None:  # expurgo automático ao abrir (US25)
+                    from ssi_poc4.privacy import retention
+
+                    if retention.expurgar_carteira(sessao.carteira, infra.cliente.timestamp()):
+                        sessao.salvar()
+                st.session_state[CHAVE_SESSAO] = sessao
 
             _executar(abrir_carteira)
         st.caption("A carteira só abre com senha **e** TOTP. O TOTP é controle de interface.")
@@ -330,7 +344,14 @@ def _aba_excluir(sessao: SessaoCarteira, registro: RegistroDID) -> None:
                 return
 
             def excluir() -> None:
-                comprovante, _ = excluir_identidade(senha, codigo, registro, caminho=sessao.caminho)
+                infra = infra_ou_erro()
+                comprovante, _ = excluir_identidade(
+                    senha,
+                    codigo,
+                    registro,
+                    caminho=sessao.caminho,
+                    consentimentos=infra.consentimentos if infra else None,
+                )
                 st.session_state["comprovante"] = comprovante.para_dict()
                 st.session_state.pop(CHAVE_SESSAO, None)
 
@@ -371,11 +392,22 @@ def renderizar() -> None:
         st.session_state.pop("chave_recuperacao", None)
         st.rerun()
 
-    identidade, atributos, credenciais, chaves, portabilidade, excluir = st.tabs(
+    (
+        identidade,
+        atributos,
+        credenciais,
+        consentimentos,
+        meus_dados,
+        chaves,
+        portabilidade,
+        excluir,
+    ) = st.tabs(
         [
             "Identidade",
             "Atributos",
             "Credenciais",
+            "Consentimentos",
+            "Meus dados",
             "Chave e guardiões",
             "Portabilidade",
             "Excluir identidade",
@@ -393,6 +425,14 @@ def renderizar() -> None:
         import credenciais_ui  # import tardio: evita ciclo entre os módulos da interface
 
         credenciais_ui.aba_credenciais(sessao)
+    with consentimentos:
+        import consentimento_ui
+
+        consentimento_ui.aba_consentimentos(sessao)
+    with meus_dados:
+        import consentimento_ui
+
+        consentimento_ui.aba_meus_dados(sessao)
     with excluir:
         _aba_excluir(sessao, registro)
 

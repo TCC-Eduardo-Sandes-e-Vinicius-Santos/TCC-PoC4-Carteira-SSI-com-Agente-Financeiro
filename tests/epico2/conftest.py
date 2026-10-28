@@ -6,6 +6,7 @@ import pytest
 
 from ssi_poc4.chain.client import ClienteCadeia, conectar
 from ssi_poc4.chain.deploy import obter_infraestrutura
+from ssi_poc4.consent import aviso, recibos
 from ssi_poc4.credentials import holder
 from ssi_poc4.credentials.issuer import Emissor
 from ssi_poc4.credentials.verifier import Verificador
@@ -63,7 +64,28 @@ def senha():
 
 @pytest.fixture
 def sessao(tmp_path):
-    return SessaoCarteira.criar(SENHA, tmp_path / "dados" / "carteira.enc.json")
+    s = SessaoCarteira.criar(SENHA, tmp_path / "dados" / "carteira.enc.json")
+    aviso.aceitar(s.carteira)  # Épico 3: aceite do aviso antes de consentir
+    return s
+
+
+@pytest.fixture
+def consentir(sessao, infra):
+    """Recibo de consentimento (Épico 3) para ``atributos`` do ``pedido`` (dict)."""
+
+    def _consentir(pedido, atributos=None, carteira=None):
+        carteira = carteira or sessao.carteira
+        if not aviso.aceite_vigente(carteira):
+            aviso.aceitar(carteira)
+        return recibos.consentir(
+            carteira,
+            pedido,
+            atributos or pedido["atributos"],
+            registro=infra.consentimentos,
+            agora=infra.cliente.timestamp(),
+        )
+
+    return _consentir
 
 
 @pytest.fixture
@@ -80,14 +102,14 @@ def emitida(banco, sessao, dados_kyc):
 
 
 @pytest.fixture
-def apresentar(sessao, fintech):
-    """Pede ``pedidos`` à fintech e devolve a apresentação com ``revelar`` (padrão: os pedidos)."""
+def apresentar(sessao, fintech, consentir):
+    """Pede ``pedidos`` à fintech, consente e devolve a apresentação com ``revelar``
+    (padrão: os pedidos)."""
 
     def _apresentar(pedidos, revelar=None, finalidade="análise de crédito", cred_id=None):
-        pedido = fintech.criar_pedido(pedidos, finalidade)
+        pedido = fintech.criar_pedido(pedidos, finalidade).para_dict()
+        recibo = consentir(pedido, revelar or pedidos)
         cid = cred_id or sessao.carteira.credenciais[-1]["id"]
-        return holder.criar_apresentacao(
-            sessao.carteira, cid, revelar or pedidos, pedido.para_dict()
-        )
+        return holder.criar_apresentacao(sessao.carteira, cid, revelar or pedidos, pedido, recibo)
 
     return _apresentar

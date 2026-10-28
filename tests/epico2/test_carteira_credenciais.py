@@ -49,11 +49,12 @@ def test_remover_credencial_remove_atributos_e_disclosures(sessao, emitida):
 
 
 def test_credencial_viaja_na_exportacao_e_continua_verificavel(
-    sessao, emitida, fintech, tmp_path, totp
+    sessao, emitida, fintech, tmp_path, totp, consentir
 ):
     destino = tmp_path / "outro" / "carteira.enc.json"
     importada = SessaoCarteira.importar(sessao.exportar(SENHA_EXP), SENHA_EXP, destino)
     pedido = fintech.criar_pedido(["maior_de_18"], "análise de crédito").para_dict()
+    consentir(pedido, carteira=importada.carteira)
     ap = holder.criar_apresentacao(importada.carteira, emitida.id, ["maior_de_18"], pedido)
     assert fintech.verificar(ap).valido
 

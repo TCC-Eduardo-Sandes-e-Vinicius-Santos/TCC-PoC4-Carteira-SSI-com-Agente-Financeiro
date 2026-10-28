@@ -80,9 +80,12 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] A carteira deve listar todos os atributos e credenciais do titular.
-[ ] Cada acesso a um atributo deve aparecer no histórico, com verificador, finalidade e data.
-[ ] O histórico local deve ser consistente com os hashes registrados no `AuditLog`.
+[x] A carteira deve listar todos os atributos e credenciais do titular.
+[x] Cada acesso a um atributo deve aparecer no histórico, com verificador, finalidade e data.
+[x] O histórico local deve ser consistente com os hashes registrados no `AuditLog`.
+
+
+**Evidência:** `tests/epico3/test_acesso.py`; `consent/auditoria.py`, Carteira → Meus dados.
 
 ---
 
@@ -164,7 +167,7 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[x] O verificador deve checar: assinatura do emissor, emissor registrado, validade, revogação, hash de cada *disclosure*, consentimento vigente e *challenge* assinado pelo titular. *(No Épico 2, o consentimento é conferido pelo vínculo assinado pelo titular: só atributos pedidos, para a finalidade do pedido. A consulta ao `ConsentRegistry` entra no Épico 3 pelo ponto de extensão `consulta_consentimento`.)*
+[x] O verificador deve checar: assinatura do emissor, emissor registrado, validade, revogação, hash de cada *disclosure*, consentimento vigente e *challenge* assinado pelo titular. *(Desde o Épico 3, o consentimento é o recibo assinado pelo titular e vigente no `ConsentRegistry`.)*
 [x] Qualquer falha deve rejeitar a apresentação com o motivo indicado.
 [x] Uma apresentação reutilizada com *challenge* antigo deve ser rejeitada.
 
@@ -183,10 +186,13 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] A carteira deve exibir os atributos solicitados, o verificador, a finalidade e a validade antes de qualquer envio.
-[ ] A aprovação deve gerar um recibo assinado com a chave do titular, cujo hash é registrado em `ConsentRegistry`.
-[ ] Sem recibo vigente, nenhum atributo pode ser liberado.
-[ ] Recibos expirados devem ser tratados como inexistentes.
+[x] A carteira deve exibir os atributos solicitados, o verificador, a finalidade e a validade antes de qualquer envio.
+[x] A aprovação deve gerar um recibo assinado com a chave do titular, cujo hash é registrado em `ConsentRegistry`.
+[x] Sem recibo vigente, nenhum atributo pode ser liberado.
+[x] Recibos expirados devem ser tratados como inexistentes.
+
+
+**Evidência:** `tests/epico3/test_consentimento.py`; `consent/recibos.py`, `contracts/ConsentRegistry.sol` (EIP-712).
 
 ---
 
@@ -196,8 +202,11 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] A revogação deve ser registrada na cadeia.
-[ ] Após a revogação, novas verificações e chamadas do agente devem ser negadas.
+[x] A revogação deve ser registrada na cadeia.
+[x] Após a revogação, novas verificações e chamadas do agente devem ser negadas. *(Verificações: testado. O agente, do Épico 4, consultará o mesmo `RegistroConsentimentos.vigente`, também coberto por teste.)*
+
+
+**Evidência:** `tests/epico3/test_revogacao.py`; `recibos.revogar`, `ConsentRegistry.revoke`.
 
 ---
 
@@ -207,9 +216,12 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] Cada acesso deve gerar um evento cujo hash é registrado em `AuditLog`.
-[ ] O registro não deve conter valores de atributos, apenas metadados e hashes.
-[ ] Deve ser possível comprovar a integridade do histórico local comparando-o aos hashes da cadeia.
+[x] Cada acesso deve gerar um evento cujo hash é registrado em `AuditLog`.
+[x] O registro não deve conter valores de atributos, apenas metadados e hashes.
+[x] Deve ser possível comprovar a integridade do histórico local comparando-o aos hashes da cadeia.
+
+
+**Evidência:** `tests/epico3/test_auditoria.py`; `contracts/AuditLog.sol`, `consent/auditoria.py`.
 
 ---
 
@@ -219,10 +231,13 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] A abertura da carteira deve exigir senha e TOTP válidos.
-[ ] Tentativas com TOTP incorreto ou expirado devem ser rejeitadas.
-[ ] A criação da carteira deve impor uma política mínima de senha, e a derivação deve usar scrypt com parâmetros de produção (teste com a marca `slow`).
-[ ] A documentação deve declarar que o TOTP é um controle de interface e não protege o arquivo contra ataque offline.
+[x] A abertura da carteira deve exigir senha e TOTP válidos.
+[x] Tentativas com TOTP incorreto ou expirado devem ser rejeitadas.
+[x] A criação da carteira deve impor uma política mínima de senha, e a derivação deve usar scrypt com parâmetros de produção (teste com a marca `slow`).
+[x] A documentação deve declarar que o TOTP é um controle de interface e não protege o arquivo contra ataque offline.
+
+
+**Evidência:** `tests/epico3/test_autenticacao.py` e `tests/epico1/test_controle.py` (scrypt de produção, marca `slow`); `identity/mfa.py`.
 
 ---
 
@@ -342,7 +357,7 @@ As histórias abaixo tornam implementáveis as medidas de privacidade do PPSI 2.
 #### Critérios de Aceitação
 
 [x] A função "Excluir identidade" deve exigir senha e TOTP.
-[x] Antes de apagar, deve revogar todos os consentimentos vigentes e desativar o DID na cadeia. *(A revogação on-chain em `ConsentRegistry` entra no Épico 3, pelo* callback *`revogar_consentimentos`; até lá, os recibos locais são marcados como revogados.)*
+[x] Antes de apagar, deve revogar todos os consentimentos vigentes e desativar o DID na cadeia. *(Desde o Épico 3, cada revogação é assinada pelo titular e registrada no `ConsentRegistry`; a desativação do DID também invalida todos os consentimentos.)*
 [x] Deve remover o arquivo da carteira, as *disclosures*, o *vault* e o histórico local.
 [x] Deve gerar um comprovante de eliminação (hash do DID, data, operações executadas) **sem dado pessoal**.
 [x] Após a eliminação, nenhuma credencial deve poder ser apresentada a partir da carteira removida.
@@ -390,10 +405,13 @@ As histórias abaixo tornam implementáveis as medidas de privacidade do PPSI 2.
 
 #### Critérios de Aceitação
 
-[ ] A carteira deve exibir o `aviso-de-privacidade.md` antes do primeiro consentimento e permitir reabri-lo.
-[ ] O recibo de consentimento deve registrar a versão do aviso (`notice_version`).
-[ ] O aviso deve conter finalidade, forma e duração, contato, compartilhamento, responsabilidades e direitos (art. 9 da LGPD), em linguagem acessível.
-[ ] Uma nova versão do aviso deve exigir novo aceite.
+[x] A carteira deve exibir o `aviso-de-privacidade.md` antes do primeiro consentimento e permitir reabri-lo.
+[x] O recibo de consentimento deve registrar a versão do aviso (`notice_version`).
+[x] O aviso deve conter finalidade, forma e duração, contato, compartilhamento, responsabilidades e direitos (art. 9 da LGPD), em linguagem acessível.
+[x] Uma nova versão do aviso deve exigir novo aceite.
+
+
+**Evidência:** `tests/epico3/test_aviso.py`; `consent/aviso.py`, campo `notice_version` do recibo.
 
 ---
 
@@ -403,10 +421,13 @@ As histórias abaixo tornam implementáveis as medidas de privacidade do PPSI 2.
 
 #### Critérios de Aceitação
 
-[ ] A tela "Meus dados" deve listar atributos, credenciais, recibos e histórico de acessos.
-[ ] Deve exibir, por operação, finalidade, forma e prazo de retenção, a partir de `registro-de-operacoes.yaml`.
-[ ] A exportação deve gerar arquivo JSON (modelo W3C VC 2.0) e/ou arquivo cifrado da carteira, gratuitamente.
-[ ] Um teste deve confirmar que a exportação contém todos os dados exibidos na tela.
+[x] A tela "Meus dados" deve listar atributos, credenciais, recibos e histórico de acessos.
+[x] Deve exibir, por operação, finalidade, forma e prazo de retenção, a partir de `registro-de-operacoes.yaml`.
+[x] A exportação deve gerar arquivo JSON (modelo W3C VC 2.0) e/ou arquivo cifrado da carteira, gratuitamente.
+[x] Um teste deve confirmar que a exportação contém todos os dados exibidos na tela.
+
+
+**Evidência:** `tests/epico3/test_meus_dados.py`; `privacy/export.py`, Carteira → Meus dados.
 
 ---
 
@@ -416,10 +437,13 @@ As histórias abaixo tornam implementáveis as medidas de privacidade do PPSI 2.
 
 #### Critérios de Aceitação
 
-[ ] Os prazos devem ser configuráveis em `config/retencao.yaml`.
-[ ] A rotina `privacy/retention.py` deve remover recibos, histórico e dados do verificador que ultrapassarem o prazo.
-[ ] Dados ligados a consentimento revogado ou expirado devem ser expurgados no verificador simulado.
-[ ] Cada expurgo deve gerar um evento sem dado pessoal.
+[x] Os prazos devem ser configuráveis em `config/retencao.yaml`.
+[x] A rotina `privacy/retention.py` deve remover recibos, histórico e dados do verificador que ultrapassarem o prazo.
+[x] Dados ligados a consentimento revogado ou expirado devem ser expurgados no verificador simulado.
+[x] Cada expurgo deve gerar um evento sem dado pessoal.
+
+
+**Evidência:** `tests/epico3/test_retencao.py`; `privacy/retention.py`, `config/retencao.yaml`.
 
 ---
 
@@ -429,10 +453,13 @@ As histórias abaixo tornam implementáveis as medidas de privacidade do PPSI 2.
 
 #### Critérios de Aceitação
 
-[ ] O plano `gestao-de-incidentes.md` deve definir funções, fases, critérios de gravidade, comunicação à ANPD e aos titulares e registro por no mínimo 5 anos.
-[ ] O módulo `incident/` deve executar a contenção técnica de pelo menos os cenários C1 (chave comprometida), C3 (verificador) e C4 (emissor).
-[ ] Cada simulação deve gerar um registro de incidente **sem dado pessoal** e um rascunho de comunicação.
-[ ] Os cenários devem rodar em teste automatizado (`test_simulacao_incidente.py`).
+[x] O plano `gestao-de-incidentes.md` deve definir funções, fases, critérios de gravidade, comunicação à ANPD e aos titulares e registro por no mínimo 5 anos.
+[x] O módulo `incident/` deve executar a contenção técnica de pelo menos os cenários C1 (chave comprometida), C3 (verificador) e C4 (emissor).
+[x] Cada simulação deve gerar um registro de incidente **sem dado pessoal** e um rascunho de comunicação.
+[x] Os cenários devem rodar em teste automatizado (`test_simulacao_incidente.py`).
+
+
+**Evidência:** `tests/conformidade/test_simulacao_incidente.py`; `incident/drill.py` (`python -m ssi_poc4.incident.drill --cenario todos`), aba Auditoria.
 
 ---
 
@@ -454,7 +481,10 @@ As histórias abaixo tornam implementáveis as medidas de privacidade do PPSI 2.
 
 #### Critérios de Aceitação
 
-[ ] O CI deve rodar todos os testes dos épicos e `tests/conformidade/`.
-[ ] `test_registro_consistente.py` deve falhar se um campo do esquema da credencial não constar em `registro-de-operacoes.yaml` ou se um dado pessoal estiver marcado como `on_chain`.
-[ ] O CI deve executar `pip-audit` e `bandit` e falhar em achados de severidade alta.
-[ ] Os documentos de conformidade devem ter versão e data de revisão.
+[x] O CI deve rodar todos os testes dos épicos e `tests/conformidade/`.
+[x] `test_registro_consistente.py` deve falhar se um campo do esquema da credencial não constar em `registro-de-operacoes.yaml` ou se um dado pessoal estiver marcado como `on_chain`.
+[x] O CI deve executar `pip-audit` e `bandit` e falhar em achados de severidade alta.
+[x] Os documentos de conformidade devem ter versão e data de revisão.
+
+**Evidência:** `tests/conformidade/test_registro_consistente.py`; `.github/workflows/ci.yml` (testes dos épicos, conformidade, `pip-audit`, `bandit`).
+

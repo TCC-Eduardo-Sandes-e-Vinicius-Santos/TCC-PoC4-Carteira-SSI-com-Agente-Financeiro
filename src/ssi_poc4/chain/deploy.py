@@ -2,8 +2,7 @@
 
 Uso::
 
-    python -m ssi_poc4.chain.deploy   # implanta (ou reaproveita) DIDRegistry, IssuerRegistry
-                                      # e CredentialStatus
+    python -m ssi_poc4.chain.deploy   # implanta (ou reaproveita) os cinco contratos
 
 Com ``SSI_CHAIN_BACKEND=rpc`` o endereço implantado é guardado em
 ``$SSI_DATA_DIR/implantacoes.json`` (por ``chainId``) e reaproveitado enquanto
@@ -127,13 +126,15 @@ def obter_infraestrutura(
     recovery_delay: int | None = None,
     artefatos: Path | None = None,
 ):
-    """``DIDRegistry``, ``IssuerRegistry`` e ``CredentialStatus`` ligados entre si.
+    """``DIDRegistry``, ``IssuerRegistry``, ``CredentialStatus``, ``ConsentRegistry`` e
+    ``AuditLog`` ligados entre si.
 
     Com nó persistente, reaproveita as implantações salvas enquanto o
     ``CredentialStatus`` apontar para os mesmos registros; senão, reimplanta o que
     for preciso. O administrador do ``IssuerRegistry`` é a conta que implanta
     (conta de desenvolvimento do nó: papel de regulador simulado).
     """
+    from ssi_poc4.chain.consentimento import LogAuditoria, RegistroConsentimentos
     from ssi_poc4.chain.credenciais import Infraestrutura, RegistroEmissores, StatusCredenciais
 
     registro = obter_did_registry(
@@ -161,10 +162,27 @@ def obter_infraestrutura(
         if persistente:
             _gravar_implantacao(cliente.chain_id, "CredentialStatus", status.address)
 
+    endereco = _salvo_valido(cliente, "ConsentRegistry") if persistente else None
+    consent = contrato_em(cliente, "ConsentRegistry", endereco, artefatos) if endereco else None
+    if consent is None or consent.functions.dids().call() != registro.endereco:
+        consent = implantar(cliente, "ConsentRegistry", registro.endereco, artefatos=artefatos)
+        if persistente:
+            _gravar_implantacao(cliente.chain_id, "ConsentRegistry", consent.address)
+
+    endereco = _salvo_valido(cliente, "AuditLog") if persistente else None
+    if endereco:
+        auditoria = contrato_em(cliente, "AuditLog", endereco, artefatos)
+    else:
+        auditoria = implantar(cliente, "AuditLog", artefatos=artefatos)
+        if persistente:
+            _gravar_implantacao(cliente.chain_id, "AuditLog", auditoria.address)
+
     return Infraestrutura(
         registro_did=registro,
         emissores=RegistroEmissores(cliente, emissores),
         status=StatusCredenciais(cliente, status),
+        consentimentos=RegistroConsentimentos(cliente, consent),
+        auditoria=LogAuditoria(cliente, auditoria),
     )
 
 
@@ -181,6 +199,8 @@ def main() -> int:
     )
     print(f"IssuerRegistry em {infra.emissores.endereco}")
     print(f"CredentialStatus em {infra.status.endereco}")
+    print(f"ConsentRegistry em {infra.consentimentos.endereco}")
+    print(f"AuditLog em {infra.auditoria.endereco}")
     return 0
 
 

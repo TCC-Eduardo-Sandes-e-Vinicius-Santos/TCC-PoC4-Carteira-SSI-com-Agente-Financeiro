@@ -189,7 +189,14 @@ class Emissor:
             self._persistir()
 
     # -- retificação (US21) ------------------------------------------------
-    def retificar(self, solicitacao: Mapping[str, Any]) -> CredencialEmitida:
+    def reemitir(self, solicitacao: Mapping[str, Any]) -> CredencialEmitida:
+        """Reemissão sem correções (ex.: chave do titular comprometida, incidente C1):
+        mesmas validações da retificação, nova credencial e revogação da anterior."""
+        return self.retificar(solicitacao, reemissao=True)
+
+    def retificar(
+        self, solicitacao: Mapping[str, Any], *, reemissao: bool = False
+    ) -> CredencialEmitida:
         """Atende uma solicitação de correção criada pela carteira do titular.
 
         Valida a solicitação e os novos valores (``ErroValidacao`` com mensagem
@@ -198,7 +205,7 @@ class Emissor:
         credencial = solicitacao.get("credencial") or {}
         disclosures = list(solicitacao.get("disclosures") or [])
         correcoes = dict(solicitacao.get("correcoes") or {})
-        if solicitacao.get("type") != TIPO_SOLICITACAO or not correcoes:
+        if solicitacao.get("type") != TIPO_SOLICITACAO or (not correcoes and not reemissao):
             raise ErroEmissor("Solicitação de retificação mal formada ou sem correções.")
 
         hash_antigo = sd.hash_credencial(credencial)
@@ -244,7 +251,10 @@ class Emissor:
             novos.pop("maior_de_18", None)  # o emissor recalcula a partir da nova data
 
         nova = self.emitir(titular, novos)  # revalida tudo (CPF, enums, coerência, US22)
-        self.revogar(hash_antigo, motivo="substituída por retificação")
+        self.revogar(
+            hash_antigo,
+            motivo="substituída por reemissão" if reemissao else "substituída por retificação",
+        )
         registro = self.emissoes.get(hash_antigo)
         if registro:
             registro.situacao = "substituida"

@@ -14,10 +14,16 @@ motivo da recusa. Passos, na ordem:
 5. **validade** (``validFrom``/``validUntil``);
 6. **revogação** em ``CredentialStatus``;
 7. **disclosures**: cada digest está em ``_sd``, sem repetição de atributo;
-8. **consentimento**: só atributos pedidos, para a finalidade do pedido; e, se
-   configurada, a consulta ao ``ConsentRegistry`` (Épico 3);
+8. **consentimento**: só atributos pedidos e cobertos pelo recibo assinado pelo
+   titular, para a finalidade do pedido e dentro do prazo (expirado = inexistente);
 9. **titular**: assinatura do vínculo pela chave que controla hoje o DID do titular,
-   que deve estar ativo.
+   que deve estar ativo;
+10. **consentimento na cadeia**: o verificador registra o recibo no ``ConsentRegistry``
+    (como *relayer* da autorização EIP-712 do titular) e exige que esteja vigente;
+11. **auditoria**: registra o hash do evento de acesso no ``AuditLog``.
+
+Os atributos verificados ficam guardados (``dados_recebidos``) até o fim do
+consentimento; o expurgo é feito por :mod:`ssi_poc4.privacy.retention` (US25).
 """
 
 from __future__ import annotations
@@ -27,8 +33,10 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from ssi_poc4.chain.client import TransacaoRevertida
 from ssi_poc4.chain.credenciais import Infraestrutura
 from ssi_poc4.chain.did_registry import identidade_de
+from ssi_poc4.consent.recibos import TIPO_RECIBO, hash_recibo
 from ssi_poc4.credentials import schema, sd
 from ssi_poc4.credentials.holder import TIPO_APRESENTACAO
 from ssi_poc4.credentials.issuer import CONTEXTO_VC2, TIPO_CREDENCIAL, TIPO_PROVA, de_iso
@@ -47,6 +55,8 @@ REVOGADA = "revogada"
 DISCLOSURE = "disclosure"
 CONSENTIMENTO = "consentimento"
 TITULAR = "titular"
+CONSENTIMENTO_CADEIA = "consentimento_cadeia"
+AUDITORIA = "auditoria"
 
 # Consulta extra de consentimento (Épico 3): devolve None se vigente, ou o motivo da recusa.
 ConsultaConsentimento = Callable[[Mapping[str, Any], "Pedido"], "str | None"]
@@ -68,6 +78,7 @@ class Pedido:
     nonce: str
     criado_em: int
     expira_em: int
+    validade_dias: int = 30  # prazo proposto para o consentimento (US09)
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -75,10 +86,22 @@ class Pedido:
             "verificador": self.verificador,
             "atributos": list(self.atributos),
             "finalidade": self.finalidade,
+            "validade_dias": self.validade_dias,
             "nonce": self.nonce,
             "criado_em": self.criado_em,
             "expira_em": self.expira_em,
         }
+
+
+@dataclass
+class DadosRecebidos:
+    """O que o verificador guarda depois de uma verificação válida (expurgo: US25)."""
+
+    recibo: str
+    titular: str
+    atributos: dict[str, Any]
+    recebido_em: int
+    valido_ate: int
 
 
 @dataclass
@@ -102,6 +125,8 @@ class Verificador:
     relogio: Callable[[], int] | None = None
     consulta_consentimento: ConsultaConsentimento | None = None
     _pendentes: dict[str, Pedido] = field(default_factory=dict, repr=False)
+    dados_recebidos: list[DadosRecebidos] = field(default_factory=list)
+    eventos_expurgo: list[dict[str, Any]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.did = self.did or did_de_chaves(self.chave)
@@ -110,7 +135,9 @@ class Verificador:
         return int(self.relogio() if self.relogio else self.infra.cliente.timestamp())
 
     # -- pedido ------------------------------------------------------------
-    def criar_pedido(self, atributos: Iterable[str], finalidade: str) -> Pedido:
+    def criar_pedido(
+        self, atributos: Iterable[str], finalidade: str, validade_dias: int = 30
+    ) -> Pedido:
         atributos = tuple(dict.fromkeys(atributos))
         if not atributos:
             raise ValueError("Peça ao menos um atributo.")
@@ -119,6 +146,8 @@ class Verificador:
             raise ValueError(f"Atributos fora do esquema: {', '.join(fora)}")
         if not finalidade.strip():
             raise ValueError("Informe a finalidade do pedido.")
+        if int(validade_dias) <= 0:
+            raise ValueError("O prazo do consentimento deve ser positivo.")
         agora = self.agora()
         pedido = Pedido(
             id=f"urn:uuid:{secrets.token_hex(16)}",
@@ -128,6 +157,7 @@ class Verificador:
             nonce=sd.b64url(secrets.token_bytes(32)),
             criado_em=agora,
             expira_em=agora + self.prazo_pedido,
+            validade_dias=int(validade_dias),
         )
         self._pendentes[pedido.nonce] = pedido
         return pedido
@@ -254,12 +284,31 @@ class Verificador:
             raise Recusa(DISCLOSURE, "Nenhum atributo revelado.")
         r.etapas.append(DISCLOSURE)
 
-        # 8. Consentimento
+        # 8. Consentimento (recibo assinado pelo titular, US09)
         excedentes = sorted(set(atributos) - set(pedido.atributos))
         if excedentes:
             raise Recusa(CONSENTIMENTO, f"Atributos não solicitados: {', '.join(excedentes)}.")
         if vinculo.get("finalidade") != pedido.finalidade:
             raise Recusa(CONSENTIMENTO, "Finalidade diferente da do pedido.")
+        recibo = ap.get("recibo")
+        if not isinstance(recibo, Mapping) or recibo.get("type") != TIPO_RECIBO:
+            raise Recusa(CONSENTIMENTO, "Sem recibo de consentimento: nada pode ser liberado.")
+        hash_rec = hash_recibo(recibo)
+        if vinculo.get("recibo") != hash_rec:
+            raise Recusa(CONSENTIMENTO, "O recibo não corresponde ao vínculo assinado.")
+        if (
+            recibo.get("verificador") != self.did
+            or recibo.get("holder") != cred["holder"]
+            or recibo.get("finalidade") != pedido.finalidade
+        ):
+            raise Recusa(CONSENTIMENTO, "O recibo é de outro verificador, titular ou finalidade.")
+        nao_consentidos = sorted(set(atributos) - set(recibo.get("atributos", [])))
+        if nao_consentidos:
+            raise Recusa(
+                CONSENTIMENTO, f"Atributos sem consentimento: {', '.join(nao_consentidos)}."
+            )
+        if self.agora() > int(recibo.get("valido_ate", 0)):
+            raise Recusa(CONSENTIMENTO, "Consentimento expirado (tratado como inexistente).")
         if self.consulta_consentimento is not None:
             motivo = self.consulta_consentimento(ap, pedido)
             if motivo:
@@ -278,4 +327,44 @@ class Verificador:
         if not verificar_assinatura(sd.canonico(corpo), vinculo.get("signature", ""), dono):
             raise Recusa(TITULAR, "Assinatura do titular sobre o challenge inválida.")
         r.etapas.append(TITULAR)
+
+        # 10. Consentimento na cadeia: registra (relayer) se preciso e exige vigência
+        consentimentos = self.infra.consentimentos
+        if not consentimentos.estado(hash_rec).registrado:
+            try:
+                consentimentos.registrar(
+                    recibo["holder"],
+                    recibo["verificador"],
+                    hash_rec,
+                    int(recibo["valido_ate"]),
+                    str(recibo.get("assinatura", "")),
+                    relayer=self.chave,
+                )
+            except TransacaoRevertida as exc:
+                raise Recusa(
+                    CONSENTIMENTO_CADEIA,
+                    f"O ConsentRegistry recusou a autorização do titular ({exc.erro}).",
+                ) from exc
+        if not consentimentos.vigente(hash_rec, self.did):
+            raise Recusa(
+                CONSENTIMENTO_CADEIA, "Consentimento revogado ou expirado no ConsentRegistry."
+            )
+        r.etapas.append(CONSENTIMENTO_CADEIA)
+
+        # 11. Auditoria: o hash do evento de acesso vai para o AuditLog (US11)
+        evento = str(vinculo.get("evento", ""))
+        try:
+            self.infra.auditoria.registrar(evento, self.chave)
+        except (TransacaoRevertida, ValueError) as exc:
+            raise Recusa(AUDITORIA, "Não foi possível registrar o acesso no AuditLog.") from exc
+        r.etapas.append(AUDITORIA)
+        self.dados_recebidos.append(
+            DadosRecebidos(
+                recibo=hash_rec,
+                titular=cred["holder"],
+                atributos=dict(atributos),
+                recebido_em=self.agora(),
+                valido_ate=int(recibo["valido_ate"]),
+            )
+        )
         r.atributos = atributos

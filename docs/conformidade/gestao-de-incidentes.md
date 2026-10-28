@@ -1,6 +1,6 @@
 # Plano de Gestão de Incidentes com Dados Pessoais
 
-**Versão:** 0.1 (rascunho pré-implementação) | **Medida PPSI:** 20.1 (apoia 25.7, 25.8)
+**Versão:** 0.2 | **Revisão:** 2026-10-22 | **Medida PPSI:** 20.1 (apoia 25.7, 25.8)
 
 <div align="justify">&emsp;&emsp;
 Este plano estabelece o processo de gestão de incidentes com dados pessoais da PoC4, nos termos da medida 20.1 do PPSI 2.0: ações de tratamento, plano de resposta e remediação, funções e responsabilidades, registro do incidente e comunicação à ANPD e aos titulares (LGPD, art. 48, e Resolução CD/ANPD nº 15/2024). Os papéis são <strong>simulados</strong>; o plano é exercitado por simulação automatizada (US26) e <strong>não substitui parecer jurídico</strong>.
@@ -86,3 +86,4 @@ Não há SOC, monitoramento 24x7 nem Encarregado. O plano e o módulo comprovam 
 | Versão | Data                   | Alteração      |
 | ------ | ---------------------- | -------------- |
 | 0.1    | A preencher na emissão | Versão inicial |
+| 0.2    | 2026-10-22             | Simulação automatizada de C1, C3 e C4 (`python -m ssi_poc4.incident.drill`, `tests/conformidade/test_simulacao_incidente.py`) |
