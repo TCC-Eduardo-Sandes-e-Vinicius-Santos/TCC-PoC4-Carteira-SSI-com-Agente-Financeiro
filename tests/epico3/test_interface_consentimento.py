@@ -65,13 +65,28 @@ def test_consentimento_auditoria_e_expurgo_pela_interface(app):
     assert any("Histórico local íntegro" in t for t in _textos(at))
     assert any(b.label.startswith("Exportar tudo") for b in at.get("download_button"))
 
+    # US24: Meus dados lista o recibo (não só a contagem)
+    tabelas = [str(t.value) for t in at.table] + _textos(at)  # st.table (ou texto, sem pyarrow)
+    assert any("Análise de crédito" in t and "vigente" in t for t in tabelas)
+
+    # US25: com consentimento vigente, o expurgo da fintech não apaga e explica o porquê
+    _clicar(at, "Executar expurgo (retenção)")
+    assert any("Nada a expurgar" in i.value and "vigente" in i.value for i in at.info)
+    assert len(at.session_state["carteira_sessao"].carteira.acessos) == 1
+
     # US10: revogar o consentimento
     _clicar(at, "Revogar consentimento")
     assert sessao.carteira.consentimentos[0]["status"] == "revogado"
 
-    # US25: a fintech expurga o que recebeu
+    # US25: depois da revogação, o expurgo apaga e mostra o resultado na própria aba
     _clicar(at, "Executar expurgo (retenção)")
+    assert any("1 registro(s) apagado(s)" in m.value for m in at.success)
     assert any("Nenhum dado guardado" in t for t in _textos(at))
+
+    # Expurgo da carteira: recibo recém-revogado ainda está no prazo -> nada a apagar
+    _clicar(at, "Executar expurgo agora")
+    assert any("Nada a expurgar" in i.value for i in at.info)
+    assert len(sessao.carteira.consentimentos) == 1
 
     # US26: simulação de incidente pela aba Auditoria
     next(s for s in at.selectbox if s.label == "Cenário").set_value("C3")

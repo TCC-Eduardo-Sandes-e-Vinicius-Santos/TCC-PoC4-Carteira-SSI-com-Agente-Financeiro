@@ -296,9 +296,26 @@ def fintech_ui() -> None:
     _dados_da_fintech(fintech)
 
 
+def _situacao_consentimento(fintech: Verificador, hash_recibo: str, valido_ate: int) -> str:
+    consentimentos = fintech.infra.consentimentos
+    if consentimentos.vigente(hash_recibo, fintech.did):
+        return "vigente"
+    if consentimentos.estado(hash_recibo).revogado:
+        return "revogado"
+    if fintech.agora() > valido_ate:
+        return "expirado"
+    return "titular desativado"
+
+
 def _dados_da_fintech(fintech: Verificador) -> None:
     """O que a fintech guarda e o expurgo ao fim do consentimento (US25)."""
     st.markdown("#### Dados guardados pela fintech")
+    st.caption(
+        "Atributos que a fintech recebeu em verificações válidas. O expurgo apaga os registros "
+        "cujo consentimento acabou (revogado pelo titular, expirado ou DID desativado), após o "
+        "prazo `dados_no_verificador_apos_fim_do_consentimento` de config/retencao.yaml "
+        "(0 dias = imediato). Enquanto o consentimento estiver vigente, nada é apagado."
+    )
     if fintech.dados_recebidos:
         st.table(
             [
@@ -306,6 +323,7 @@ def _dados_da_fintech(fintech: Verificador) -> None:
                     "atributos": ", ".join(_rotulo(a) for a in d.atributos),
                     "recebido em": _quando(d.recebido_em),
                     "consentimento até": _quando(d.valido_ate),
+                    "consentimento": _situacao_consentimento(fintech, d.recibo, d.valido_ate),
                 }
                 for d in fintech.dados_recebidos
             ]
@@ -315,11 +333,30 @@ def _dados_da_fintech(fintech: Verificador) -> None:
     if st.button("Executar expurgo (retenção)"):
         from ssi_poc4.privacy import retention
 
+        antes = len(fintech.dados_recebidos)
         eventos = retention.expurgar_verificador(fintech)
-        st.session_state["carteira_aviso"] = (
-            f"Expurgo: {sum(e['quantidade'] for e in eventos)} registro(s) apagado(s)."
-        )
+        apagados = sum(e["quantidade"] for e in eventos)
+        if apagados:
+            motivos = ", ".join(f"{e['quantidade']} por {e['motivo']}" for e in eventos)
+            st.session_state["fintech_expurgo"] = (
+                "ok",
+                f"Expurgo: {apagados} registro(s) apagado(s) ({motivos}).",
+            )
+        elif antes:
+            st.session_state["fintech_expurgo"] = (
+                "info",
+                f"Nada a expurgar: os {antes} registro(s) guardados têm consentimento vigente. "
+                "Revogue o consentimento na Carteira (ou espere o prazo vencer) e tente de novo.",
+            )
+        else:
+            st.session_state["fintech_expurgo"] = (
+                "info",
+                "Nada a expurgar: a fintech não guarda dados.",
+            )
         st.rerun()
+    resultado = st.session_state.pop("fintech_expurgo", None)
+    if resultado:
+        (st.success if resultado[0] == "ok" else st.info)(resultado[1])
     if fintech.eventos_expurgo:
         with st.expander("Eventos de expurgo (sem dado pessoal)"):
             st.json(fintech.eventos_expurgo)
