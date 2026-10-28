@@ -45,6 +45,14 @@ def aba_consentimentos(sessao) -> None:
     with st.expander("Reabrir o aviso de privacidade"):
         st.markdown(aviso.texto())
 
+    st.caption(
+        "Cada linha é um recibo de consentimento: a autorização que você assinou para um "
+        "verificador receber certos atributos, para uma finalidade e por um prazo. Revogar "
+        "encerra essa autorização: a revogação, assinada com a sua chave, é registrada no "
+        "ConsentRegistry; a partir daí a fintech recusa novas apresentações com esse recibo e "
+        "deve apagar o que recebeu com base nele (expurgo). A credencial do banco e os seus "
+        "atributos não mudam, e o que a fintech já viu antes não é desfeito."
+    )
     if not c.consentimentos:
         st.info("Nenhum consentimento. Eles surgem quando você aprova um pedido da fintech.")
         return
@@ -107,7 +115,30 @@ def aba_meus_dados(sessao) -> None:
         )
 
     st.markdown(f"#### Recibos de consentimento ({len(dados['consentimentos'])})")
-    st.caption("Detalhes e revogação na subaba Consentimentos.")
+    if dados["consentimentos"]:
+        agora = infra.cliente.timestamp()
+        st.table(
+            [
+                {
+                    "finalidade": item["recibo"]["finalidade"],
+                    "verificador": _curto(item["recibo"]["verificador"]),
+                    "atributos": ", ".join(_rotulo(a) for a in item["recibo"]["atributos"]),
+                    "válido até": _quando(item["recibo"]["valido_ate"]),
+                    "situação": (
+                        "revogado"
+                        if item["status"] == recibos.REVOGADO
+                        else (
+                            "expirado" if agora > int(item["recibo"]["valido_ate"]) else "vigente"
+                        )
+                    ),
+                    "recibo": _curto(item["hash"], 8),
+                }
+                for item in reversed(dados["consentimentos"])
+            ]
+        )
+        st.caption("Para revogar, use a subaba Consentimentos.")
+    else:
+        st.caption("Nenhum recibo.")
 
     st.markdown("#### Histórico de acessos")
     linhas = auditoria.conferir(c, infra.auditoria)
@@ -155,21 +186,35 @@ def aba_meus_dados(sessao) -> None:
         mime="application/json",
     )
     col1.caption("Gratuito. Sem chave privada nem segredo TOTP (use a exportação cifrada).")
+    prazos = retention.carregar_prazos()
     if col2.button("Executar expurgo agora"):
 
         def expurgar() -> None:
             eventos = retention.expurgar_carteira(c, infra.cliente.timestamp())
             sessao.salvar()
-            st.session_state["carteira_aviso_expurgo"] = (
-                f"Expurgo: {sum(e['quantidade'] for e in eventos)} item(ns) "
-                "fora do prazo apagado(s)."
-            )
+            if eventos:
+                detalhes = ", ".join(f"{e['quantidade']} de {e['categoria']}" for e in eventos)
+                texto = f"Expurgo: apagado(s) {detalhes}."
+            else:
+                texto = "Nada a expurgar: nenhum item da carteira passou do prazo de retenção."
+            st.session_state["carteira_aviso_expurgo"] = texto
 
         _executar(expurgar, None)
     aviso_expurgo = st.session_state.pop("carteira_aviso_expurgo", None)
     if aviso_expurgo:
-        st.success(aviso_expurgo)
+        st.info(aviso_expurgo)
+    col2.caption(
+        "Apaga da carteira o que passou do prazo de retenção: recibos revogados ou expirados há "
+        f"mais de {prazos['recibo_consentimento_pos_expiracao']} dias e acessos e eventos do "
+        f"histórico com mais de {prazos['historico_acessos']} dias. Recibos vigentes, "
+        "credenciais e atributos nunca são apagados por aqui."
+    )
     col2.caption("Também roda ao abrir a carteira. Prazos em config/retencao.yaml.")
+    st.caption(
+        "Na demonstração, para ver um expurgo, revogue um consentimento e avance o relógio da "
+        "cadeia (Chave e guardiões → Relógio) além do prazo; com prazos de 365 dias, um "
+        "consentimento recém-revogado ainda fica guardado."
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -180,9 +225,18 @@ def auditoria_ui() -> None:
     if infra is None:
         return
     st.subheader("Trilha pública de acessos (AuditLog)")
-    st.caption(
-        "O auditor vê só hashes, remetente (verificador) e data: nenhum valor de atributo nem o "
-        "DID do titular. O titular comprova o próprio histórico em Carteira → Meus dados."
+    st.markdown(
+        "Cada vez que a fintech verifica uma apresentação com sucesso, ela grava no contrato "
+        "**AuditLog** o *hash* do evento de acesso (quem acessou, para quê, quais atributos e "
+        "quando). O evento completo fica só na carteira do titular, com um sal aleatório; na "
+        "cadeia fica um código que, sozinho, não revela nada."
+    )
+    st.markdown(
+        "- **Para o auditor:** prova de que houve um acesso, por qual verificador e quando, sem "
+        "ver dados nem o DID do titular, e sem que ninguém consiga apagar ou alterar o registro "
+        "depois.\n"
+        "- **Para o titular:** em Carteira → Meus dados, cada acesso do histórico local é "
+        "conferido com esta trilha; se alguém alterar o histórico, o *hash* deixa de bater."
     )
     eventos = infra.auditoria.eventos()
     if eventos:

@@ -440,13 +440,37 @@ def renderizar() -> None:
 def resolver_did_ui() -> None:
     """Aba Fintech: qualquer verificador resolve o DID só pela cadeia."""
     st.subheader("Resolver DID")
-    st.caption("O verificador consulta o DIDRegistry; não precisa do banco emissor.")
+    st.caption(
+        "Cole o DID de um titular (ex.: o mostrado em Carteira → Identidade). A fintech lê do "
+        "DIDRegistry qual chave controla esse DID hoje, se ele está ativo ou desativado e quem "
+        "são os guardiões, sem consultar o banco nem o titular. É com essa chave que ela confere "
+        "a assinatura do titular nas apresentações; após uma rotação ou recuperação, o "
+        "documento passa a mostrar a nova chave, e um DID desativado fica sem chave válida."
+    )
     did = st.text_input("DID do titular", placeholder="did:ethr:0x...")
     if did:
         registro = registro_ou_erro()
         if registro is None:
             return
         try:
-            st.json(registro.resolver(did.strip()))
+            resolucao = registro.resolver(did.strip())
         except ValueError as exc:
             st.error(str(exc))
+            return
+        meta = resolucao["didDocumentMetadata"]
+        if meta["deactivated"]:
+            st.error("DID desativado: não há chave válida, e a fintech recusa apresentações dele.")
+        elif meta["changedBlock"]:
+            st.success(
+                f"DID com histórico no DIDRegistry (última alteração no bloco "
+                f"{meta['changedBlock']}, versão {meta['versionId']}): a chave abaixo é a atual."
+            )
+        else:
+            st.warning(
+                "Nenhuma alteração registrada para este DID nesta cadeia. No método did:ethr, "
+                "todo endereço válido já é um DID resolvível: sem transação, o documento "
+                "padrão aponta o próprio endereço como chave. Resolver com sucesso não prova "
+                "que exista uma carteira com esse DID. Essa prova vem da assinatura do titular "
+                "na apresentação e da credencial ancorada pelo banco."
+            )
+        st.json(resolucao)

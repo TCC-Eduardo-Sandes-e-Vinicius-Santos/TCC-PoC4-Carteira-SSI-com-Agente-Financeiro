@@ -143,10 +143,19 @@ class RegistroDID:
     def votos_veto(self, op_id: int) -> int:
         return int(self.contrato.functions.vetoVotes(int(op_id)).call())
 
+    def bloco_da_ultima_alteracao(self, did: str) -> int:
+        """Bloco da última alteração do DID no registro; 0 se nunca houve nenhuma."""
+        return int(self.contrato.functions.changed(identidade_de(did)).call())
+
     def resolver(self, did: str) -> dict[str, Any]:
-        """Documento DID a partir só da cadeia (dono atual, versão, desativação)."""
+        """Documento DID a partir só da cadeia (dono atual, versão, desativação).
+
+        Pelo método ``did:ethr`` todo endereço válido já é um DID resolvível (o dono
+        padrão é o próprio endereço), mesmo sem nenhuma transação. ``changedBlock`` nos
+        metadados diz se o DID tem histórico no registro (0 = nunca alterado).
+        """
         e = self.estado(did)
-        return documento_did(
+        resolucao = documento_did(
             did,
             e.dono,
             self.cliente.chain_id,
@@ -156,6 +165,8 @@ class RegistroDID:
             limiar=e.limiar,
             registro=self.endereco,
         )
+        resolucao["didDocumentMetadata"]["changedBlock"] = self.bloco_da_ultima_alteracao(did)
+        return resolucao
 
     # -- operações do dono (com atraso) ----------------------------------
     def agendar_troca_de_dono(self, did: str, novo_dono: str, dono: Assinante) -> int:
