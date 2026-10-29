@@ -14,5 +14,6 @@ notebooks/output
 *.ipynb_checkpoints
 node_modules
 docs
-!docs/conformidade/aviso-de-privacidade.md
-!docs/conformidade/registro-de-operacoes.yaml
+# Conformidade entra no contexto: os testes de tests/conformidade/ leem esses documentos.
+# A imagem de execução continua copiando só o aviso e o registro (ver Dockerfile).
+!docs/conformidade

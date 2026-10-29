@@ -17,6 +17,7 @@ import streamlit as st
 
 from carteira_ui import CHAVE_SESSAO, _executar, _quando, infra_ou_erro
 from ssi_poc4 import paths
+from ssi_poc4.consent import aviso, recibos
 from ssi_poc4.credentials import holder, schema, sd
 from ssi_poc4.credentials.issuer import Emissor
 from ssi_poc4.credentials.verifier import Verificador
@@ -240,11 +241,12 @@ def fintech_ui() -> None:
             format_func=_rotulo,
         )
         finalidade = st.text_input("Finalidade", value="Análise de crédito")
+        dias = st.number_input("Prazo do consentimento (dias)", min_value=1, value=30)
         enviar = st.form_submit_button("Enviar pedido ao titular", type="primary")
     if enviar:
 
         def criar() -> None:
-            pedido = fintech.criar_pedido(atributos, finalidade).para_dict()
+            pedido = fintech.criar_pedido(atributos, finalidade, int(dias)).para_dict()
             st.session_state[PEDIDO] = {**pedido, "situacao": PENDENTE}
             st.session_state.pop(APRESENTACAO, None)
             st.session_state.pop(RESULTADO, None)
@@ -291,6 +293,74 @@ def fintech_ui() -> None:
             st.error(f"Apresentação **recusada** ({resultado['codigo']}): {resultado['motivo']}")
         st.caption("Etapas aprovadas: " + (", ".join(resultado["etapas"]) or "nenhuma"))
 
+    _dados_da_fintech(fintech)
+
+
+def _situacao_consentimento(fintech: Verificador, hash_recibo: str, valido_ate: int) -> str:
+    consentimentos = fintech.infra.consentimentos
+    if consentimentos.vigente(hash_recibo, fintech.did):
+        return "vigente"
+    if consentimentos.estado(hash_recibo).revogado:
+        return "revogado"
+    if fintech.agora() > valido_ate:
+        return "expirado"
+    return "titular desativado"
+
+
+def _dados_da_fintech(fintech: Verificador) -> None:
+    """O que a fintech guarda e o expurgo ao fim do consentimento (US25)."""
+    st.markdown("#### Dados guardados pela fintech")
+    st.caption(
+        "Atributos que a fintech recebeu em verificações válidas. O expurgo apaga os registros "
+        "cujo consentimento acabou (revogado pelo titular, expirado ou DID desativado), após o "
+        "prazo `dados_no_verificador_apos_fim_do_consentimento` de config/retencao.yaml "
+        "(0 dias = imediato). Enquanto o consentimento estiver vigente, nada é apagado."
+    )
+    if fintech.dados_recebidos:
+        st.table(
+            [
+                {
+                    "atributos": ", ".join(_rotulo(a) for a in d.atributos),
+                    "recebido em": _quando(d.recebido_em),
+                    "consentimento até": _quando(d.valido_ate),
+                    "consentimento": _situacao_consentimento(fintech, d.recibo, d.valido_ate),
+                }
+                for d in fintech.dados_recebidos
+            ]
+        )
+    else:
+        st.caption("Nenhum dado guardado.")
+    if st.button("Executar expurgo (retenção)"):
+        from ssi_poc4.privacy import retention
+
+        antes = len(fintech.dados_recebidos)
+        eventos = retention.expurgar_verificador(fintech)
+        apagados = sum(e["quantidade"] for e in eventos)
+        if apagados:
+            motivos = ", ".join(f"{e['quantidade']} por {e['motivo']}" for e in eventos)
+            st.session_state["fintech_expurgo"] = (
+                "ok",
+                f"Expurgo: {apagados} registro(s) apagado(s) ({motivos}).",
+            )
+        elif antes:
+            st.session_state["fintech_expurgo"] = (
+                "info",
+                f"Nada a expurgar: os {antes} registro(s) guardados têm consentimento vigente. "
+                "Revogue o consentimento na Carteira (ou espere o prazo vencer) e tente de novo.",
+            )
+        else:
+            st.session_state["fintech_expurgo"] = (
+                "info",
+                "Nada a expurgar: a fintech não guarda dados.",
+            )
+        st.rerun()
+    resultado = st.session_state.pop("fintech_expurgo", None)
+    if resultado:
+        (st.success if resultado[0] == "ok" else st.info)(resultado[1])
+    if fintech.eventos_expurgo:
+        with st.expander("Eventos de expurgo (sem dado pessoal)"):
+            st.json(fintech.eventos_expurgo)
+
 
 # --------------------------------------------------------------------------- #
 # Carteira → Credenciais
@@ -329,27 +399,52 @@ def _responder_pedido(sessao) -> None:
         f"Verificador `{pedido['verificador']}` · finalidade **{pedido['finalidade']}** · "
         f"pede: {', '.join(_rotulo(a) for a in pedido['atributos'])}"
     )
-    opcoes = holder.atributos_apresentaveis(c, cred_id)
-    padrao = [a for a in pedido["atributos"] if a in opcoes]
-    escolhidos = st.multiselect(
-        "Atributos que você aceita revelar", opcoes, default=padrao, format_func=_rotulo
+    st.markdown(
+        f"Prazo do consentimento: **{pedido.get('validade_dias', 30)} dias**. "
+        "Você pode revogá-lo a qualquer momento em **Consentimentos**."
     )
-    st.caption(
-        "Só as disclosures escolhidas saem da carteira. Atributos ocultos não aparecem aqui. "
-        "No Épico 3, a aprovação gera um recibo de consentimento registrado na cadeia."
-    )
-    col1, col2 = st.columns(2)
-    if col1.button("Apresentar à fintech", type="primary"):
+    if not aviso.aceite_vigente(c):
+        st.warning(
+            f"Antes de consentir, leia o aviso de privacidade (versão {aviso.versao_atual()})."
+        )
+        with st.expander("Aviso de privacidade", expanded=True):
+            st.markdown(aviso.texto())
+        col1, col2 = st.columns(2)
+        if col1.button(f"Li e aceito o aviso (versão {aviso.versao_atual()})", type="primary"):
 
-        def apresentar() -> None:
-            st.session_state[APRESENTACAO] = holder.criar_apresentacao(
-                c, cred_id, escolhidos, pedido
-            )
-            st.session_state[PEDIDO] = {**pedido, "situacao": RESPONDIDO}
-            st.session_state.pop(RESULTADO, None)
-            sessao.salvar()
+            def aceitar() -> None:
+                aviso.aceitar(c)
+                sessao.salvar()
 
-        _executar(apresentar, "Apresentação enviada. Veja o resultado na aba Fintech.")
+            _executar(aceitar, "Aviso aceito.")
+    else:
+        opcoes = holder.atributos_apresentaveis(c, cred_id)
+        padrao = [a for a in pedido["atributos"] if a in opcoes]
+        escolhidos = st.multiselect(
+            "Atributos que você aceita revelar", opcoes, default=padrao, format_func=_rotulo
+        )
+        st.caption(
+            "Só as disclosures escolhidas saem da carteira; atributos ocultos não aparecem aqui. "
+            "Ao consentir, a carteira assina um recibo (finalidade, atributos e prazo) cujo hash "
+            "a fintech registra no ConsentRegistry."
+        )
+        col1, col2 = st.columns(2)
+        if col1.button("Consentir e apresentar", type="primary"):
+
+            def apresentar() -> None:
+                infra = infra_ou_erro()
+                agora = infra.cliente.timestamp()
+                recibo = recibos.consentir(
+                    c, pedido, escolhidos, registro=infra.consentimentos, agora=agora
+                )
+                st.session_state[APRESENTACAO] = holder.criar_apresentacao(
+                    c, cred_id, escolhidos, pedido, recibo, agora=agora
+                )
+                st.session_state[PEDIDO] = {**pedido, "situacao": RESPONDIDO}
+                st.session_state.pop(RESULTADO, None)
+                sessao.salvar()
+
+            _executar(apresentar, "Consentimento registrado e apresentação enviada à fintech.")
     if col2.button("Recusar pedido"):
 
         def recusar() -> None:

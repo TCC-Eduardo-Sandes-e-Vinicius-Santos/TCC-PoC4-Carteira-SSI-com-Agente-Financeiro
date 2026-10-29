@@ -6,6 +6,7 @@ import os
 import streamlit as st
 
 import carteira_ui  # mesmo diretório (app/), que o Streamlit põe no sys.path
+import consentimento_ui
 import credenciais_ui
 import ssi_poc4
 from ssi_poc4 import paths
@@ -51,13 +52,14 @@ with st.sidebar:
         with st.expander("Aviso de privacidade"):
             st.markdown(aviso.read_text(encoding="utf-8"))
 
-carteira, banco, fintech = st.tabs(["Carteira", "Banco", "Fintech"])
+carteira, banco, fintech, auditoria = st.tabs(["Carteira", "Banco", "Fintech", "Auditoria"])
 with carteira:
     carteira_ui.renderizar()
-    st.caption("Épico 3 acrescentará consentimentos e histórico de acessos a esta aba.")
 with banco:
     credenciais_ui.banco_ui()
 with fintech:
     credenciais_ui.fintech_ui()
     st.divider()
     carteira_ui.resolver_did_ui()
+with auditoria:
+    consentimento_ui.auditoria_ui()

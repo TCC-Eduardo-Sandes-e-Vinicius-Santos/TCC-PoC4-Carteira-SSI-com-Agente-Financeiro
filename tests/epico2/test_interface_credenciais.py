@@ -42,7 +42,16 @@ def _erros(at):
 
 
 def _tem_pedido_na_carteira(at):
-    return any(b.label in ("Apresentar à fintech", "Recusar pedido") for b in at.button)
+    return any(b.label in ("Consentir e apresentar", "Recusar pedido") for b in at.button)
+
+
+def _consentir_e_apresentar(at):
+    """Épico 3: na primeira vez, aceita o aviso de privacidade; depois consente e apresenta."""
+    aceite = [b for b in at.button if b.label.startswith("Li e aceito o aviso")]
+    if aceite:
+        aceite[0].click()
+        at.run()
+    _clicar(at, "Consentir e apresentar")
 
 
 def _criar_e_emitir(at):
@@ -92,7 +101,7 @@ def test_fluxo_de_credenciais_pela_interface(app):
     assert at.session_state["pedido_fintech"]["atributos"] == ["maior_de_18", "renda_faixa"]
 
     # Titular apresenta (só o pedido) e a fintech verifica
-    _clicar(at, "Apresentar à fintech")
+    _consentir_e_apresentar(at)
     assert len(at.session_state["apresentacao"]["disclosures"]) == 2
     # Pedido respondido sai da Carteira; a fintech o vê como respondido
     assert at.session_state["pedido_fintech"]["situacao"] == "respondido"
@@ -120,7 +129,7 @@ def test_fluxo_de_credenciais_pela_interface(app):
 
     # Banco revoga a credencial vigente; nova apresentação é recusada
     _clicar(at, "Enviar pedido ao titular")
-    _clicar(at, "Apresentar à fintech")
+    _consentir_e_apresentar(at)
     _clicar(at, "Revogar")
     _clicar(at, "Verificar apresentação")
     resultado = at.session_state["resultado_verificacao"]

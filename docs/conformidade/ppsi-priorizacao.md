@@ -1,5 +1,7 @@
 # Priorização das Medidas do PPSI 2.0 e Metas de iPriv (Privacidade por Design)
 
+**Versão:** 0.2 | **Revisão:** 2026-10-22
+
 ## Introdução
 
 <div align="justify">&emsp;&emsp;

@@ -151,7 +151,10 @@ class Carteira:
     atributos: dict[str, dict[str, Any]] = field(default_factory=dict)
     credenciais: list[dict[str, Any]] = field(default_factory=list)  # Épico 2
     disclosures: dict[str, list[Any]] = field(default_factory=dict)  # Épico 2
-    consentimentos: list[dict[str, Any]] = field(default_factory=list)  # Épico 3
+    consentimentos: list[dict[str, Any]] = field(default_factory=list)  # Épico 3: recibos
+    acessos: list[dict[str, Any]] = field(default_factory=list)  # Épico 3: eventos de acesso
+    aviso_aceito: dict[str, Any] | None = None  # Épico 3: {"versao", "aceito_em"}
+    verificadores_bloqueados: list[str] = field(default_factory=list)  # Épico 3 (incidente C3)
     vault: dict[str, Any] = field(default_factory=dict)  # Épico 4
     historico: list[dict[str, Any]] = field(default_factory=list)
     # Rotação agendada no DIDRegistry: {"chave_privada", "endereco", "operacao", "eta"}

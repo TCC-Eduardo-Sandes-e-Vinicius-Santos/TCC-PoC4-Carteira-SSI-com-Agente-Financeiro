@@ -8,6 +8,8 @@
   hash das disclosures reveladas) com a chave da carteira. Atributos ocultos ou
   excluídos pelo titular não podem ser apresentados.
 - :func:`solicitar_retificacao` monta o pedido de correção ao banco (US21), assinado.
+- Desde o Épico 3, a apresentação exige recibo de consentimento vigente (US09) e
+  registra o evento de acesso no histórico local (US03, US11).
 """
 
 from __future__ import annotations
@@ -108,8 +110,20 @@ def criar_apresentacao(
     cred_id: str,
     atributos: Iterable[str],
     pedido: Mapping[str, Any],
+    recibo: Mapping[str, Any] | None = None,
+    *,
+    agora: int | None = None,
 ) -> dict[str, Any]:
-    """Apresentação com só as disclosures escolhidas, vinculada ao pedido e assinada."""
+    """Apresentação com só as disclosures escolhidas, vinculada ao pedido e assinada.
+
+    Exige recibo de consentimento vigente (US09) que cubra os atributos, para este
+    verificador e esta finalidade: o informado em ``recibo`` ou um já guardado na
+    carteira. Registra o evento de acesso no histórico local (US03); o hash dele vai
+    no vínculo para o verificador registrar no ``AuditLog`` (US11).
+    """
+    from ssi_poc4.consent import auditoria, recibos
+
+    agora = int(time.time()) if agora is None else int(agora)
     escolhidos = list(dict.fromkeys(atributos))
     if not escolhidos:
         raise ErroCarteiraCredencial("Escolha ao menos um atributo para apresentar.")
@@ -121,17 +135,46 @@ def criar_apresentacao(
             raise ErroCarteiraCredencial(
                 f"O atributo {nome!r} está oculto; reexiba-o para poder apresentá-lo."
             )
+
+    if recibo is None:
+        recibo = recibos.recibo_para(
+            carteira, pedido["verificador"], pedido["finalidade"], escolhidos, agora
+        )
+    if recibo is None:
+        raise ErroCarteiraCredencial(
+            "Sem consentimento vigente para estes atributos, este verificador e esta finalidade."
+        )
+    hash_rec = recibos.hash_recibo(recibo)
+    item = next((i for i in carteira.consentimentos if i.get("hash") == hash_rec), None)
+    if item is None or not recibos.vigente_localmente(item, agora):
+        raise ErroCarteiraCredencial("O recibo de consentimento não está vigente nesta carteira.")
+    nao_consentidos = sorted(set(escolhidos) - set(recibo["atributos"]))
+    if nao_consentidos:
+        raise ErroCarteiraCredencial(
+            f"Atributos fora do consentimento: {', '.join(nao_consentidos)}."
+        )
+
     cred = credencial(carteira, cred_id)
     reveladas = [disponiveis[n] for n in escolhidos]
+    evento = auditoria.criar_evento(
+        verificador=pedido["verificador"],
+        finalidade=pedido["finalidade"],
+        atributos=escolhidos,
+        hash_recibo=hash_rec,
+        agora=agora,
+    )
     vinculo = {
         "holder": carteira.did,
         "aud": pedido["verificador"],
         "nonce": pedido["nonce"],
         "finalidade": pedido["finalidade"],
-        "iat": int(time.time()),
+        "iat": agora,
         "sd_hash": sd.hash_apresentacao(sd.hash_credencial(cred), reveladas),
+        "recibo": hash_rec,
+        "evento": auditoria.hash_evento(evento),
     }
     vinculo["signature"] = carteira.par_de_chaves().assinar(sd.canonico(vinculo))
+    auditoria.registrar_local(carteira, evento)
     carteira.registrar_evento(
         "apresentacao_criada",
         credencial=cred_id,
@@ -143,6 +186,7 @@ def criar_apresentacao(
         "type": TIPO_APRESENTACAO,
         "credencial": cred,
         "disclosures": reveladas,
+        "recibo": dict(recibo),
         "vinculo": vinculo,
     }
 
@@ -164,4 +208,19 @@ def solicitar_retificacao(
     carteira.registrar_evento(
         "retificacao_solicitada", credencial=cred_id, atributos=sorted(correcoes)
     )
+    return {**corpo, "signature": carteira.par_de_chaves().assinar(sd.canonico(corpo))}
+
+
+def solicitar_reemissao(carteira: Carteira, cred_id: str, motivo: str) -> dict[str, Any]:
+    """Pedido de reemissão sem correções (ex.: chave comprometida, incidente C1)."""
+    cred = credencial(carteira, cred_id)
+    corpo = {
+        "type": TIPO_SOLICITACAO,
+        "credencial": cred,
+        "disclosures": list(carteira.disclosures.get(cred_id, [])),
+        "correcoes": {},
+        "motivo": motivo,
+        "iat": int(time.time()),
+    }
+    carteira.registrar_evento("reemissao_solicitada", credencial=cred_id, motivo=motivo)
     return {**corpo, "signature": carteira.par_de_chaves().assinar(sd.canonico(corpo))}

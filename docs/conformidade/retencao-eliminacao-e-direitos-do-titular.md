@@ -1,6 +1,6 @@
 # Política de Retenção, Eliminação e Direitos do Titular
 
-**Versão:** 0.1 (rascunho pré-implementação) | **Medidas PPSI:** 23.7, 25.4, 25.5 (apoia 23.6)
+**Versão:** 0.2 | **Revisão:** 2026-10-22 | **Medidas PPSI:** 23.7, 25.4, 25.5 (apoia 23.6)
 
 <div align="justify">&emsp;&emsp;
 Esta política define quanto tempo cada dado é mantido, quando o tratamento termina, como a eliminação é feita e como os direitos do titular (LGPD, art. 18) são atendidos <strong>diretamente por software</strong>, já que a PoC não possui Encarregado. Os prazos são parâmetros de projeto (configuráveis em <code>config/retencao.yaml</code>), não exigências legais.
@@ -80,3 +80,4 @@ Todos os atendimentos são **gratuitos** e **imediatos**, dentro da carteira.
 | Versão | Data                   | Alteração      |
 | ------ | ---------------------- | -------------- |
 | 0.1    | A preencher na emissão | Versão inicial |
+| 0.2    | 2026-10-22             | Eliminação (US20), expurgo automático (US25) e "Meus dados" (US24) implementados e testados |

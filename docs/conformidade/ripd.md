@@ -1,6 +1,6 @@
 # Relatório de Impacto à Proteção de Dados Pessoais (RIPD)
 
-**Versão:** 0.1 (rascunho pré-implementação) | **Medidas PPSI:** 23.3, 25.8 (apoia 20.1, 23.5, 23.6, 25.9)
+**Versão:** 0.2 | **Revisão:** 2026-10-22 | **Medidas PPSI:** 23.3, 25.8 (apoia 20.1, 23.5, 23.6, 25.9)
 
 <div align="justify">&emsp;&emsp;
 Este RIPD segue o conteúdo mínimo previsto no art. 38, parágrafo único, da LGPD, conforme a medida 23.3 do PPSI 2.0: descrição dos tipos de dados coletados, metodologia de coleta e armazenamento, medidas para garantir a segurança das informações e análise do controlador quanto aos riscos e às salvaguardas. O controlador e os titulares são <strong>simulados</strong> e os dados são sintéticos; o documento é um exercício técnico e <strong>não substitui parecer jurídico</strong>.
@@ -82,3 +82,4 @@ Com as salvaguardas previstas, os riscos residuais ficam entre baixo e médio. O
 | Versão | Data                   | Alteração                                |
 | ------ | ---------------------- | ---------------------------------------- |
 | 0.1    | A preencher na emissão | Versão inicial, anterior à implementação |
+| 0.2    | 2026-10-22             | Revisão após os Épicos 1 a 3: salvaguardas de R07, R08, R10 e R12 implementadas e testadas |

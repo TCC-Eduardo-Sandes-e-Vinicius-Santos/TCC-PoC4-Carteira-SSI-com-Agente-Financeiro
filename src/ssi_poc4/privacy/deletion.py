@@ -4,8 +4,9 @@ Executa, nesta ordem, os passos de
 ``docs/conformidade/retencao-eliminacao-e-direitos-do-titular.md`` (seção 2.1):
 
 1. confirmar a intenção com senha **e** TOTP (abre a carteira);
-2. revogar os consentimentos vigentes (``ConsentRegistry``, Épico 3: recebido
-   como *callback*; sem ele, os recibos locais são marcados como revogados);
+2. revogar os consentimentos vigentes: com ``consentimentos`` (``ConsentRegistry``,
+   Épico 3), cada revogação é assinada pelo titular e registrada na cadeia; sem ele,
+   os recibos locais são só marcados como revogados;
 3. desativar o DID na cadeia (``DIDRegistry.deactivate``);
 4. sobrescrever e remover o arquivo da carteira (chaves, *disclosures*, *vault*
    e histórico ficam todos nele) e os demais arquivos locais do titular;
@@ -101,6 +102,7 @@ def excluir_identidade(
     revogar_consentimentos: RevogarConsentimentos | None = None,
     notificar_verificador: NotificarVerificador | None = None,
     pasta_comprovantes: Path | None = None,
+    consentimentos: Any = None,
 ) -> tuple[ComprovanteEliminacao, Path]:
     """Elimina a identidade do titular. Devolve o comprovante e onde foi gravado.
 
@@ -121,6 +123,13 @@ def excluir_identidade(
         )
 
     # Passo 2: consentimentos
+    if revogar_consentimentos is None and consentimentos is not None:
+        # Épico 3: revogação assinada pelo titular e registrada no ConsentRegistry.
+        from ssi_poc4.consent import recibos
+
+        def revogar_consentimentos(s: SessaoCarteira) -> int:
+            return recibos.revogar_todos(s.carteira, consentimentos)
+
     revogados = (revogar_consentimentos or _revogar_recibos_locais)(sessao)
     operacoes.append(f"consentimentos_revogados:{revogados}")
 

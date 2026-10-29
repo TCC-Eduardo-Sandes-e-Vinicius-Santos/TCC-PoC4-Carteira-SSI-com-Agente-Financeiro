@@ -40,7 +40,7 @@ def test_retificacao_reemite_e_revoga_a_anterior(sessao, banco, emitida, infra):
     assert registro.situacao == "substituida" and registro.substituida_por == nova.id
 
 
-def test_verificador_rejeita_a_credencial_anterior(sessao, banco, emitida, fintech):
+def test_verificador_rejeita_a_credencial_anterior(sessao, banco, emitida, fintech, consentir):
     disclosures_antigas = list(sessao.carteira.disclosures[emitida.id])
     credencial_antiga = dict(emitida.credencial)
     nova = _corrigir(sessao, banco, emitida, {"score_faixa": "alto"})
@@ -49,11 +49,13 @@ def test_verificador_rejeita_a_credencial_anterior(sessao, banco, emitida, finte
     sessao.carteira.credenciais.append(credencial_antiga)
     sessao.carteira.disclosures[emitida.id] = disclosures_antigas
     pedido = fintech.criar_pedido(["score_faixa"], "análise de crédito").para_dict()
+    consentir(pedido)
     antiga = holder.criar_apresentacao(sessao.carteira, emitida.id, ["score_faixa"], pedido)
     resultado = fintech.verificar(antiga)
     assert not resultado.valido and resultado.codigo == v.REVOGADA
 
     pedido = fintech.criar_pedido(["score_faixa"], "análise de crédito").para_dict()
+    consentir(pedido)
     atual = fintech.verificar(
         holder.criar_apresentacao(sessao.carteira, nova.id, ["score_faixa"], pedido)
     )

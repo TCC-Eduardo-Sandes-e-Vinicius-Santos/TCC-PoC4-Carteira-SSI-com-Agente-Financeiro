@@ -1,4 +1,5 @@
-versao: "0.1"
+versao: "0.2"
+revisao: "2026-10-22"
 papeis_simulados: true
 dados_sinteticos: true
 dados_sensiveis_lgpd: []          # nenhum dado do art. 5, II é tratado

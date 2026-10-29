@@ -43,6 +43,8 @@ def test_apresentacao_valida_passa_por_todas_as_etapas(emitida, fintech, apresen
         v.DISCLOSURE,
         v.CONSENTIMENTO,
         v.TITULAR,
+        v.CONSENTIMENTO_CADEIA,
+        v.AUDITORIA,
     ]
     assert resultado.hash_credencial == emitida.hash
 
@@ -66,9 +68,10 @@ def test_challenge_expirado(emitida, fintech, apresentar, infra):
     _recusa(fintech, ap, v.CHALLENGE)
 
 
-def test_apresentacao_para_outro_verificador(emitida, infra, sessao, fintech):
+def test_apresentacao_para_outro_verificador(emitida, infra, sessao, fintech, consentir):
     outra = Verificador(gerar_par_de_chaves(), infra)
     pedido = outra.criar_pedido(["maior_de_18"], "análise de crédito").para_dict()
+    consentir(pedido)
     ap = holder.criar_apresentacao(sessao.carteira, emitida.id, ["maior_de_18"], pedido)
     fintech._pendentes[pedido["nonce"]] = outra._pendentes[pedido["nonce"]]  # vazamento do nonce
     _recusa(fintech, ap, v.CHALLENGE)
@@ -134,18 +137,21 @@ def test_disclosure_repetida(emitida, fintech, apresentar):
 
 
 # -- Consentimento ------------------------------------------------------------
-def test_atributo_nao_solicitado(emitida, sessao, fintech):
+def test_atributo_nao_solicitado(emitida, sessao, fintech, consentir):
     pedido = fintech.criar_pedido(["maior_de_18"], "análise de crédito").para_dict()
-    ap = holder.criar_apresentacao(sessao.carteira, emitida.id, ["maior_de_18", "cpf"], pedido)
+    consentir(pedido)
+    ap = holder.criar_apresentacao(sessao.carteira, emitida.id, ["maior_de_18"], pedido)
+    # A carteira não entregaria o CPF; aqui um intermediário o acrescenta à apresentação.
+    ap["disclosures"].append(holder.disclosures_por_nome(sessao.carteira, emitida.id)["cpf"])
     resultado = _recusa(fintech, ap, v.CONSENTIMENTO)
     assert "cpf" in resultado.motivo
 
 
-def test_finalidade_diferente(emitida, sessao, fintech):
+def test_finalidade_diferente(emitida, sessao, fintech, consentir):
     pedido = fintech.criar_pedido(["maior_de_18"], "análise de crédito").para_dict()
-    ap = holder.criar_apresentacao(
-        sessao.carteira, emitida.id, ["maior_de_18"], {**pedido, "finalidade": "marketing"}
-    )
+    outra_finalidade = {**pedido, "finalidade": "marketing"}
+    consentir(outra_finalidade)
+    ap = holder.criar_apresentacao(sessao.carteira, emitida.id, ["maior_de_18"], outra_finalidade)
     _recusa(fintech, ap, v.CONSENTIMENTO)
 
 
@@ -164,15 +170,16 @@ def test_vinculo_assinado_por_outra_chave(emitida, fintech, apresentar):
     _recusa(fintech, ap, v.TITULAR)
 
 
-def test_trocar_disclosures_depois_de_assinar(emitida, sessao, fintech):
+def test_trocar_disclosures_depois_de_assinar(emitida, sessao, fintech, consentir):
     pedido = fintech.criar_pedido(["maior_de_18", "renda_faixa"], "análise de crédito").para_dict()
+    consentir(pedido)
     ap = holder.criar_apresentacao(sessao.carteira, emitida.id, ["maior_de_18"], pedido)
     outra = holder.disclosures_por_nome(sessao.carteira, emitida.id)["renda_faixa"]
     ap["disclosures"] = [*ap["disclosures"], outra]  # intermediário acrescenta atributo
     _recusa(fintech, ap, v.TITULAR)
 
 
-def test_credencial_roubada_sem_a_chave_do_titular(emitida, sessao, infra, fintech):
+def test_credencial_roubada_sem_a_chave_do_titular(emitida, sessao, infra, fintech, consentir):
     """Quem copia credencial e disclosures, mas não tem a chave, não se passa pelo titular."""
     from ssi_poc4.identity.wallet_store import nova_carteira
 
@@ -180,6 +187,8 @@ def test_credencial_roubada_sem_a_chave_do_titular(emitida, sessao, infra, finte
     ladrao.credenciais = copy.deepcopy(sessao.carteira.credenciais)
     ladrao.disclosures = copy.deepcopy(sessao.carteira.disclosures)
     pedido = fintech.criar_pedido(["maior_de_18"], "análise de crédito").para_dict()
+    consentir(pedido)  # o titular consentiu; o ladrão copia também os recibos
+    ladrao.consentimentos = copy.deepcopy(sessao.carteira.consentimentos)
     ap = holder.criar_apresentacao(ladrao, emitida.id, ["maior_de_18"], pedido)
     _recusa(fintech, ap, v.TITULAR)
 

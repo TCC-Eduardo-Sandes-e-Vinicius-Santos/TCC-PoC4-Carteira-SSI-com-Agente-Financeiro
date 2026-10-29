@@ -25,7 +25,14 @@ from ssi_poc4.privacy.deletion import ErroEliminacao, excluir_identidade
 
 CHAVE_SESSAO = "carteira_sessao"
 ARQUIVO_GUARDIOES = "guardioes-simulados.json"
-ERROS_ESPERADOS = (ErroCarteira, ErroCadeia, ErroEliminacao, ValueError, KeyError)
+ERROS_ESPERADOS = (
+    ErroCarteira,
+    ErroCadeia,
+    ErroEliminacao,
+    ValueError,
+    KeyError,
+    PermissionError,
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -91,7 +98,14 @@ def _tela_inicial() -> None:
         if abrir:
 
             def abrir_carteira() -> None:
-                st.session_state[CHAVE_SESSAO] = SessaoCarteira.abrir(senha, codigo, caminho)
+                sessao = SessaoCarteira.abrir(senha, codigo, caminho)
+                infra = infra_ou_erro()
+                if infra is not None:  # expurgo automático ao abrir (US25)
+                    from ssi_poc4.privacy import retention
+
+                    if retention.expurgar_carteira(sessao.carteira, infra.cliente.timestamp()):
+                        sessao.salvar()
+                st.session_state[CHAVE_SESSAO] = sessao
 
             _executar(abrir_carteira)
         st.caption("A carteira só abre com senha **e** TOTP. O TOTP é controle de interface.")
@@ -330,7 +344,14 @@ def _aba_excluir(sessao: SessaoCarteira, registro: RegistroDID) -> None:
                 return
 
             def excluir() -> None:
-                comprovante, _ = excluir_identidade(senha, codigo, registro, caminho=sessao.caminho)
+                infra = infra_ou_erro()
+                comprovante, _ = excluir_identidade(
+                    senha,
+                    codigo,
+                    registro,
+                    caminho=sessao.caminho,
+                    consentimentos=infra.consentimentos if infra else None,
+                )
                 st.session_state["comprovante"] = comprovante.para_dict()
                 st.session_state.pop(CHAVE_SESSAO, None)
 
@@ -371,11 +392,22 @@ def renderizar() -> None:
         st.session_state.pop("chave_recuperacao", None)
         st.rerun()
 
-    identidade, atributos, credenciais, chaves, portabilidade, excluir = st.tabs(
+    (
+        identidade,
+        atributos,
+        credenciais,
+        consentimentos,
+        meus_dados,
+        chaves,
+        portabilidade,
+        excluir,
+    ) = st.tabs(
         [
             "Identidade",
             "Atributos",
             "Credenciais",
+            "Consentimentos",
+            "Meus dados",
             "Chave e guardiões",
             "Portabilidade",
             "Excluir identidade",
@@ -393,6 +425,14 @@ def renderizar() -> None:
         import credenciais_ui  # import tardio: evita ciclo entre os módulos da interface
 
         credenciais_ui.aba_credenciais(sessao)
+    with consentimentos:
+        import consentimento_ui
+
+        consentimento_ui.aba_consentimentos(sessao)
+    with meus_dados:
+        import consentimento_ui
+
+        consentimento_ui.aba_meus_dados(sessao)
     with excluir:
         _aba_excluir(sessao, registro)
 
@@ -400,13 +440,37 @@ def renderizar() -> None:
 def resolver_did_ui() -> None:
     """Aba Fintech: qualquer verificador resolve o DID só pela cadeia."""
     st.subheader("Resolver DID")
-    st.caption("O verificador consulta o DIDRegistry; não precisa do banco emissor.")
+    st.caption(
+        "Cole o DID de um titular (ex.: o mostrado em Carteira → Identidade). A fintech lê do "
+        "DIDRegistry qual chave controla esse DID hoje, se ele está ativo ou desativado e quem "
+        "são os guardiões, sem consultar o banco nem o titular. É com essa chave que ela confere "
+        "a assinatura do titular nas apresentações; após uma rotação ou recuperação, o "
+        "documento passa a mostrar a nova chave, e um DID desativado fica sem chave válida."
+    )
     did = st.text_input("DID do titular", placeholder="did:ethr:0x...")
     if did:
         registro = registro_ou_erro()
         if registro is None:
             return
         try:
-            st.json(registro.resolver(did.strip()))
+            resolucao = registro.resolver(did.strip())
         except ValueError as exc:
             st.error(str(exc))
+            return
+        meta = resolucao["didDocumentMetadata"]
+        if meta["deactivated"]:
+            st.error("DID desativado: não há chave válida, e a fintech recusa apresentações dele.")
+        elif meta["changedBlock"]:
+            st.success(
+                f"DID com histórico no DIDRegistry (última alteração no bloco "
+                f"{meta['changedBlock']}, versão {meta['versionId']}): a chave abaixo é a atual."
+            )
+        else:
+            st.warning(
+                "Nenhuma alteração registrada para este DID nesta cadeia. No método did:ethr, "
+                "todo endereço válido já é um DID resolvível: sem transação, o documento "
+                "padrão aponta o próprio endereço como chave. Resolver com sucesso não prova "
+                "que exista uma carteira com esse DID. Essa prova vem da assinatura do titular "
+                "na apresentação e da credencial ancorada pelo banco."
+            )
+        st.json(resolucao)

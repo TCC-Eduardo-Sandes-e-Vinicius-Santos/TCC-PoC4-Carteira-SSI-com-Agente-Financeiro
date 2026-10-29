@@ -114,11 +114,13 @@ class StatusCredenciais:
 
 @dataclass(frozen=True)
 class Infraestrutura:
-    """Os três contratos da PoC até o Épico 2, já ligados entre si."""
+    """Os contratos da PoC, já ligados entre si (Épicos 1 a 3)."""
 
     registro_did: RegistroDID
     emissores: RegistroEmissores
     status: StatusCredenciais
+    consentimentos: Any = None  # RegistroConsentimentos (Épico 3)
+    auditoria: Any = None  # LogAuditoria (Épico 3)
 
     @property
     def cliente(self) -> ClienteCadeia:
