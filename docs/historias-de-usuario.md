@@ -251,10 +251,12 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] O texto deve passar por detecção de PII (CPF e CNPJ com validação de dígito verificador, telefone, e-mail e chave Pix) antes de compor o prompt.
-[ ] Cada PII detectada deve ser substituída por um token (ex.: `<CPF_1>`) e o mapeamento mantido em *vault* local cifrado.
-[ ] A detokenização deve ocorrer apenas na exibição ao titular, dentro da carteira.
-[ ] O prompt enviado ao LLM não deve conter nenhuma PII detectada em claro.
+[x] O texto deve passar por detecção de PII (CPF e CNPJ com validação de dígito verificador, telefone, e-mail e chave Pix) antes de compor o prompt.
+[x] Cada PII detectada deve ser substituída por um token (ex.: `<CPF_1>`) e o mapeamento mantido em *vault* local cifrado.
+[x] A detokenização deve ocorrer apenas na exibição ao titular, dentro da carteira.
+[x] O prompt enviado ao LLM não deve conter nenhuma PII detectada em claro.
+
+**Evidência:** `tests/epico4/test_tokenizacao.py`, `tests/epico4/test_interface_agente.py`; `agent/pii_detector.py` (CPF/CNPJ com DV, inclusive CNPJ alfanumérico; telefone; e-mail; Pix EVP e copia e cola; nome após apresentação), `agent/token_vault.py` (AES-256-GCM com chave de sessão), `agent/agente.py` (revisão do prompt inteiro antes de cada chamada), `app/agente_ui.py` (detokenização só na exibição).
 
 ---
 
@@ -264,9 +266,11 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] A ferramenta `solicitar_atributo(nome, finalidade)` deve consultar o `ConsentRegistry` antes de liberar qualquer valor.
-[ ] Sem consentimento vigente, a ferramenta deve negar e o agente deve informar que precisa de autorização.
-[ ] O agente deve receber apenas o mínimo necessário (ex.: faixa em vez de valor exato).
+[x] A ferramenta `solicitar_atributo(nome, finalidade)` deve consultar o `ConsentRegistry` antes de liberar qualquer valor.
+[x] Sem consentimento vigente, a ferramenta deve negar e o agente deve informar que precisa de autorização.
+[x] O agente deve receber apenas o mínimo necessário (ex.: faixa em vez de valor exato).
+
+**Evidência:** `tests/epico4/test_agente_consentimento.py` (inclusive revogação, expiração, DID desativado, credencial revogada e injeção de prompt); `agent/tools.py` (`FORMA_MINIMA`: predicado, faixa ou token; data de nascimento nunca).
 
 ---
 
@@ -276,9 +280,11 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] O LLM (`llama3.1:8b`, ou outro com suporte a *tool calling*) deve ser servido localmente via Ollama.
-[ ] Um teste com a marca `llm` deve confirmar que o modelo configurado aceita a ferramenta `solicitar_atributo` (`bind_tools`).
-[ ] O fluxo do agente não deve realizar requisições HTTP a APIs externas de IA.
+[x] O LLM (`llama3.1:8b`, ou outro com suporte a *tool calling*) deve ser servido localmente via Ollama.
+[x] Um teste com a marca `llm` deve confirmar que o modelo configurado aceita a ferramenta `solicitar_atributo` (`bind_tools`).
+[x] O fluxo do agente não deve realizar requisições HTTP a APIs externas de IA.
+
+**Evidência:** `tests/epico4/test_processamento_local.py` (marca `llm`: `bind_tools` e fluxo real; sem a marca: endpoint local, sem conexão externa mesmo com *tracing* ligado, dependências sem APIs de IA); `agent/local.py`, `agent/llm.py`, `preflight.py`.
 
 ---
 
@@ -288,8 +294,10 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] O ChromaDB deve indexar apenas documentos públicos (produtos, política de crédito, FAQ).
-[ ] Nenhum dado pessoal do titular deve ser indexado ou persistido na base vetorial.
+[x] O ChromaDB deve indexar apenas documentos públicos (produtos, política de crédito, FAQ).
+[x] Nenhum dado pessoal do titular deve ser indexado ou persistido na base vetorial.
+
+**Evidência:** `tests/epico4/test_rag.py` (inclusive ChromaDB persistente sem PII em disco); `agent/rag.py`, `config/conhecimento/`.
 
 ---
 
@@ -299,9 +307,11 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] Os contratos devem armazenar apenas DIDs, hashes, validades e flags de status.
-[ ] Um teste automatizado deve varrer eventos e *storage* e confirmar a ausência de dados pessoais.
-[ ] A eliminação de dados deve ser feita localmente, na carteira, sem depender de alteração na cadeia.
+[x] Os contratos devem armazenar apenas DIDs, hashes, validades e flags de status.
+[x] Um teste automatizado deve varrer eventos e *storage* e confirmar a ausência de dados pessoais.
+[x] A eliminação de dados deve ser feita localmente, na carteira, sem depender de alteração na cadeia.
+
+**Evidência:** `tests/epico4/test_protecao_cadeia.py` (layout de *storage* dos contratos pelo solc; varredura do banco inteiro do nó, com controle negativo; eliminação local sem transação); também `tests/epico1/test_protecao.py` e `tests/epico2/test_protecao.py`.
 
 ---
 
@@ -311,10 +321,12 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] O repositório deve ser público, com documentação e testes.
-[ ] Credenciais devem seguir o modelo W3C VC 2.0 e a regra de *disclosures* do SD-JWT; DIDs devem usar a sintaxe `did:ethr`.
-[ ] A documentação deve declarar o que **não** é padrão (registro de DID próprio, envelope e tipo de prova) e o caminho para SD-JWT VC.
-[ ] Não devem existir componentes proprietários ou serviços pagos obrigatórios.
+[x] O repositório deve ser público, com documentação e testes.
+[x] Credenciais devem seguir o modelo W3C VC 2.0 e a regra de *disclosures* do SD-JWT; DIDs devem usar a sintaxe `did:ethr`.
+[x] A documentação deve declarar o que **não** é padrão (registro de DID próprio, envelope e tipo de prova) e o caminho para SD-JWT VC.
+[x] Não devem existir componentes proprietários ou serviços pagos obrigatórios.
+
+**Evidência:** `tests/epico4/test_transparencia.py`; `docs/arquitetura.md` (Interoperabilidade), `LICENSE`.
 
 ---
 
@@ -324,9 +336,11 @@ A metodologia adotada segue o padrão ágil, onde as histórias de usuário são
 
 #### Critérios de Aceitação
 
-[ ] O experimento deve usar dados sintéticos (Faker) com CPFs válidos, sem nenhum dado real.
-[ ] Devem ser comparados dois cenários: prompt direto ao LLM e prompt após o pipeline.
-[ ] Os resultados (taxa de PII em claro no prompt, falsos negativos por tipo de PII) devem ser reproduzíveis por notebook (Papermill).
+[x] O experimento deve usar dados sintéticos (Faker) com CPFs válidos, sem nenhum dado real.
+[x] Devem ser comparados dois cenários: prompt direto ao LLM e prompt após o pipeline.
+[x] Os resultados (taxa de PII em claro no prompt, falsos negativos por tipo de PII) devem ser reproduzíveis por notebook (Papermill).
+
+**Evidência:** `tests/epico4/test_experimentos.py`; `experiment/vazamento.py`, `notebooks/experimento_vazamento_pii.ipynb` (Papermill). Resultado (semente 42, 500 mensagens): PII em claro no prompt 100% sem pipeline e 0% com pipeline; 23,2% quando a amostra inclui escritas ofuscadas.
 
 ---
 
@@ -469,9 +483,11 @@ As histórias abaixo tornam implementáveis as medidas de privacidade do PPSI 2.
 
 #### Critérios de Aceitação
 
-[ ] O agente não deve tomar decisão de crédito; a política deve estar no aviso e no código.
-[ ] O experimento deve medir a taxa de detecção de PII por formato (com pontuação, sem pontuação, com espaços, embutido em frase) e por contexto/origem de nomes sintéticos.
-[ ] Diferenças relevantes entre grupos devem ser reportadas e, se houver, tratadas como lacuna.
+[x] O agente não deve tomar decisão de crédito; a política deve estar no aviso e no código.
+[x] O experimento deve medir a taxa de detecção de PII por formato (com pontuação, sem pontuação, com espaços, embutido em frase) e por contexto/origem de nomes sintéticos.
+[x] Diferenças relevantes entre grupos devem ser reportadas e, se houver, tratadas como lacuna.
+
+**Evidência:** `tests/epico4/test_experimentos.py`; `experiment/nao_discriminacao.py`, `notebooks/auditoria_nao_discriminacao.ipynb`, `docs/conformidade/auditoria-nao-discriminacao.md` (lacunas L1 a L4 e tratamento); `agent/agente.py` (`contem_decisao_de_credito`), aviso de privacidade (seção 7).
 
 ---
 

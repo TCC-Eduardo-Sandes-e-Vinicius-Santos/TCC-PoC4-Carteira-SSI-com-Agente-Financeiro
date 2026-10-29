@@ -18,13 +18,15 @@ Esta PoC é dividida em quatro **épicos**. Cada épico agrupa um conjunto de hi
 | Épico 1 | Identidade                | Chaves, DID, `DIDRegistry`, recuperação social e portabilidade da carteira                         | Implementado  |
 | Épico 2 | Credenciais               | Emissão, divulgação seletiva, verificação e revogação                                              | Implementado  |
 | Épico 3 | Consentimento e Auditoria | Recibos de consentimento, revogação, trilha de auditoria e MFA                                     | Implementado  |
-| Épico 4 | Agente de IA              | Detecção de PII, tokenização, RAG, agente condicionado ao consentimento e experimento de vazamento | A fazer       |
+| Épico 4 | Agente de IA              | Detecção de PII, tokenização, RAG, agente condicionado ao consentimento e experimento de vazamento | Implementado  |
 
 **Épico 1 entregue (US01, US02, US04, US05 e US20):** par de chaves secp256k1 e DID `did:ethr` gerados localmente, sem transação; carteira em arquivo único cifrado com AES-256-GCM e chave derivada por scrypt (N = 2^17, r = 8, p = 1), aberta com senha + TOTP; ocultação e exclusão de atributos; contrato `DIDRegistry` com operações do dono sob *timelock*, recuperação social por limiar de guardiões, veto e desativação; rotação de chave mantendo o DID; exportação/importação cifrada; resolução do DID só pela cadeia; e "Excluir identidade" com comprovante sem dado pessoal. Evidências em `tests/epico1/` (um arquivo por propriedade).
 
 **Épico 2 entregue (US06, US07, US08, US21 e US22):** credencial KYC no modelo W3C VC 2.0 com uma *disclosure* `[sal, nome, valor]` por atributo (regra do SD-JWT, conferida contra os vetores da RFC 9901) e só os *digests* na credencial; assinatura do banco sobre o hash canônico e âncora do hash em `CredentialStatus`, aceita só de emissor do `IssuerRegistry`; o banco calcula `maior_de_18`, converte a renda em faixa, recusa menores de 18 anos e descarta os sais. A carteira revela só as *disclosures* escolhidas (atributos ocultos ou excluídos não saem) e assina o vínculo com o *challenge* do verificador. A fintech checa formato, *challenge* de uso único, assinatura do emissor, registro do emissor, validade, revogação, *disclosures*, consentimento do pedido e assinatura do titular, e recusa com o motivo. Retificação por reemissão: a carteira pede, o banco revalida, emite nova credencial e revoga a anterior. Evidências em `tests/epico2/`.
 
 **Épico 3 entregue (US03, US09, US10, US11, US12, US23, US24, US25, US26 e US28):** antes do primeiro consentimento a carteira exige o aceite do aviso de privacidade (versão registrada no recibo; versão nova pede novo aceite). Aprovar um pedido gera um **recibo de consentimento** (atributos, finalidade, prazo, versão do aviso) assinado pelo titular numa autorização EIP-712; a fintech registra o hash no `ConsentRegistry` como *relayer*, e sem recibo vigente nada é liberado (expirado = inexistente). A revogação é assinada pelo titular e registrada na cadeia; a partir dela, verificações são negadas. Cada acesso gera um evento local (verificador, finalidade, atributos, data e sal) cujo hash a fintech grava no `AuditLog`; a carteira prova a integridade do histórico comparando-o com a cadeia. "Meus dados" mostra tudo o que há sobre o titular, com finalidade, base legal e retenção de cada operação, e exporta em JSON (W3C VC 2.0) ou cifrado. Prazos de `config/retencao.yaml` disparam expurgo na carteira e na fintech, com eventos sem dado pessoal. `python -m ssi_poc4.incident.drill` simula e contém os incidentes C1, C3 e C4 e gera registro e rascunho de comunicação. Os documentos de conformidade têm versão e data de revisão, verificadas em CI. Evidências em `tests/epico3/` e `tests/conformidade/`.
+
+**Épico 4 entregue (US13 a US19 e US27):** detecção determinística de PII (CPF e CNPJ com dígito verificador, inclusive o CNPJ alfanumérico; telefone; e-mail; chave Pix; e o nome quando o titular se apresenta) e tokenização antes do LLM, com *vault* cifrado em AES-256-GCM só na sessão e detokenização apenas na exibição; ferramenta `solicitar_atributo` que consulta o `ConsentRegistry` a cada uso e libera a forma mínima (faixa, sim/não ou token); RAG com ChromaDB só sobre documentos públicos (`config/conhecimento/`); LLM local via Ollama, com endpoint validado como local e telemetria desligada; agente sem decisão de crédito (aviso, prompt e filtro no código); varredura do banco inteiro do nó comprovando que nenhum dado pessoal vai à cadeia; experimento de vazamento (100% de PII em claro no prompt sem o pipeline, 0% com ele nos formatos realistas) e auditoria de não discriminação com lacunas registradas em `docs/conformidade/auditoria-nao-discriminacao.md`. Evidências em `tests/epico4/` e nos notebooks.
 
 A interface Streamlit (abas Carteira, Banco e Fintech) é construída de forma incremental ao longo dos épicos.
 
@@ -109,7 +111,8 @@ root/
 │       ├── consent/                   # recibos de consentimento e auditoria
 │       ├── privacy/                   # eliminação, retenção/expurgo, exportação
 │       ├── incident/                  # contenção e registro de incidentes (simulação)
-│       └── agent/                     # pii_detector.py, token_vault.py, rag.py, tools.py
+│       ├── agent/                     # pii_detector, token_vault, tools, rag, llm, agente, simulado
+│       └── experiment/                # vazamento (US19) e não discriminação (US27)
 │
 ├── tests/
 │   ├── test_pacote.py                 # fumaça: pacote instalado e recursos localizados
@@ -121,11 +124,12 @@ root/
 │   ├── epico4/
 │   └── conformidade/                  # registro consistente, simulação de incidentes
 │
-├── notebooks/                         # Experimento de vazamento de PII (Papermill / Colab)
+├── notebooks/                         # Vazamento de PII (US19) e não discriminação (US27), Papermill / Colab
 ├── app/
-│   └── streamlit_app.py               # Abas: Carteira, Banco e Fintech
+│   └── streamlit_app.py               # Abas: Carteira, Banco, Fintech, Agente e Auditoria
 │
 ├── config/retencao.yaml               # Prazos de retenção
+├── config/conhecimento/               # Base pública do agente (RAG): produtos, política, FAQ
 ├── .github/workflows/ci.yml           # Testes, pip-audit e bandit
 ├── security/pip-audit-ignore.txt      # Vulnerabilidades aceitas, com justificativa
 ├── .streamlit/config.toml             # Telemetria desligada
@@ -206,8 +210,12 @@ pytest -m "not llm"                       # sem Ollama real (é o que roda no CI
 pytest tests/epico1 -v                    # só o Épico 1 (requer solc 0.8.24 instalado)
 pytest tests/epico2 -v                    # só o Épico 2
 pytest tests/epico3 tests/conformidade -v # Épico 3 e conformidade (PPSI)
+pytest tests/epico4 -m "not llm" -v       # Épico 4 (agente com LLM simulado)
 python -m ssi_poc4.incident.drill --cenario todos   # simulação de incidentes (C1, C3, C4)
 pytest -m llm                             # com Ollama rodando (testes do agente real)
+python -m ssi_poc4.experiment.vazamento --n 500 --seed 42           # US19 (resultados em notebooks/output)
+python -m ssi_poc4.experiment.nao_discriminacao --n 200 --seed 7    # US27
+papermill notebooks/experimento_vazamento_pii.ipynb notebooks/output/vazamento.ipynb -p n 500
 docker compose --profile test run --rm tests    # o mesmo, dentro do Docker
 ```
 
@@ -251,7 +259,7 @@ streamlit run app/streamlit_app.py
 2. Na aba **Banco**, emita a credencial KYC para o DID do titular (com a carteira aberta, ela é entregue direto; o botão "Preencher com dados sintéticos" usa o Faker). Teste a recusa com uma data de nascimento de menor de 18 anos.
 3. Na aba **Fintech**, envie um pedido de `maior_de_18` e `renda_faixa` para "Análise de crédito", com prazo de 30 dias.
 4. Na aba **Carteira → Credenciais**, leia e aceite o aviso de privacidade (só na primeira vez), escolha o que revelar e clique em "Consentir e apresentar"; volte à **Fintech** e verifique: só esses dois atributos chegam, o consentimento é registrado no `ConsentRegistry` e o acesso no `AuditLog`. "Reenviar a mesma apresentação" demonstra a recusa por *replay*; revogar no **Banco** ou remover o banco do `IssuerRegistry` faz a próxima verificação ser recusada com o motivo. Em **Credenciais → Solicitar correção**, peça a retificação; o banco atende, reemite e revoga a anterior. Em **Consentimentos**, revogue o consentimento; na **Fintech**, "Executar expurgo" apaga o que ela guardava. **Meus dados** mostra o histórico de acessos conferido com a cadeia e exporta tudo; a aba **Auditoria** mostra a trilha pública (só hashes) e simula os incidentes C1, C3 e C4.
-5. No chat do agente, envie *"Meu CPF é 123.456.789-09, posso pedir crédito?"*: o LLM receberá apenas `<CPF_1>`. Peça uma informação que não foi consentida e o agente deverá negar o acesso.
+5. Na aba **Agente**, envie *"Meu CPF é 123.456.789-09, posso pedir crédito?"*. Sem consentimento vigente, o agente nega `maior_de_18` e `renda_faixa` e pede autorização; com o consentimento da etapa 4, responde com a faixa de renda (nunca o valor). Você vê o seu CPF na conversa, mas o expansor de cada resposta mostra que o LLM recebeu só `<CPF_1>`. Peça *"Qual é o meu score?"* (não consentido) e o agente nega; revogue o consentimento e a próxima pergunta volta a ser negada. "Encerrar atendimento" descarta a conversa e o *vault*.
 
 ---
 
@@ -272,7 +280,7 @@ Uma das métricas de avaliação desta PoC é o **iPriv** do PPSI 2.0, já aplic
 - **TOTP não protege o arquivo:** o TOTP é verificado pela aplicação, mas não entra na derivação da chave. Contra a cópia do arquivo da carteira, a proteção é a senha (com scrypt).
 - **Recuperação social:** pressupõe maioria honesta de guardiões. O *timelock* protege contra roubo de chave, mas não contra conluio dos guardiões.
 - **Sem eliminação on-chain:** por isso nenhum dado pessoal é gravado na cadeia; o direito de eliminação (LGPD, Art. 18) é exercido localmente, na carteira.
-- **Detecção de PII:** depende de regras com validação e do desempenho do LLM, sujeita a falsos negativos.
+- **Detecção de PII:** baseada em regras com validação (sem segunda camada por LLM nesta PoC). PII escrita de forma ofuscada ("arroba", dígitos com sublinhado, celular sem DDD e sem separador) não é detectada; o experimento mede esse limite (`docs/conformidade/auditoria-nao-discriminacao.md`, lacuna L3).
 - **Ambiente de teste:** a cadeia é local e não substitui uma rede pública ou permissionada em produção.
 - **Controle 24 fora do iPriv:** a fintech é um ator simulado no mesmo ambiente; o compartilhamento titular → fintech é declarado como limitação.
 - **Papéis simulados:** RIPD, registro de operações e plano de incidentes são exercícios técnicos, sem controlador ou titulares reais, e não substituem parecer jurídico.

@@ -1,6 +1,6 @@
 # Registro das Operações de Tratamento de Dados Pessoais
 
-**Versão:** 0.2 | **Revisão:** 2026-10-22 | **Medidas PPSI:** 19.2, 19.3, 19.4 (apoia 23.1, 23.2, 25.1)
+**Versão:** 0.3 | **Revisão:** 2026-10-27 | **Medidas PPSI:** 19.2, 19.3, 19.4 (apoia 23.1, 23.2, 25.1)
 
 <div align="justify">&emsp;&emsp;
 Este registro descreve cada operação de tratamento de dados pessoais da PoC4, da coleta ao descarte, conforme o art. 37 da LGPD e o Controle 19 do PPSI 2.0. Os papéis de controlador e de titular são <strong>simulados</strong>: não há controlador real nem titulares reais, e todos os dados são sintéticos (Faker). A versão legível por máquina está em <code>registro-de-operacoes.yaml</code> e é verificada por teste contra o esquema da credencial e os contratos (US28).
@@ -101,9 +101,9 @@ Cada operação indica: fonte, finalidade e hipótese legal (análise simulada, 
 - **Fonte:** texto digitado pelo titular; base de conhecimento pública (RAG).
 - **Finalidade:** atender o titular sobre produtos e regras de crédito, usando seus atributos apenas com consentimento.
 - **Hipótese legal:** consentimento (art. 7º, I) para uso de atributos; sem decisão automatizada de crédito.
-- **Dados:** texto livre (pode conter PII), tokens, *vault* local, atributos mínimos devolvidos pela ferramenta.
-- **Software:** LangChain, Ollama (`llama3.1:8b`), ChromaDB, `agent/pii_detector.py`, `agent/token_vault.py`.
-- **Fluxo:** detecção de PII → tokenização → prompt tokenizado + RAG → LLM → eventual `solicitar_atributo` (checa consentimento) → resposta → detokenização local.
+- **Dados:** texto livre (pode conter PII), tokens, *vault* local (AES-256-GCM, chave de sessão), atributos na forma mínima devolvidos pela ferramenta (`maior_de_18` e `restricao_cadastral` como sim/não, `renda_faixa` e `score_faixa` como faixa, `cpf` e `nome_completo` só como token; `data_nascimento` nunca).
+- **Software:** LangChain, Ollama (`llama3.1:8b`), ChromaDB, `agent/pii_detector.py`, `agent/token_vault.py`, `agent/tools.py`, `agent/rag.py`, `agent/agente.py`.
+- **Fluxo:** detecção de PII (inclusive o nome após uma apresentação) → tokenização → prompt tokenizado + RAG (só documentos públicos) → revisão do prompt inteiro → LLM → eventual `solicitar_atributo` (checa o `ConsentRegistry` a cada uso) → bloqueio de decisão de crédito → resposta → detokenização local, só na exibição. Cada consulta a atributo gera evento no histórico local, sem o valor.
 - **Retenção:** histórico **não persistido** por padrão; *vault* expira ao fim da sessão. **Descarte:** encerramento da sessão.
 
 ### OP-07 - Experimento de vazamento e auditoria de não discriminação

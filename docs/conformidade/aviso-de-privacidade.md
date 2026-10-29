@@ -1,6 +1,6 @@
 # Aviso de Privacidade
 
-**Versão:** 1.0 | **Revisão:** 2026-10-22 | **Medidas PPSI:** 25.1, 25.6 (apoia 25.4)
+**Versão:** 1.1 | **Revisão:** 2026-10-27 | **Medidas PPSI:** 25.1, 25.6 (apoia 25.4)
 
 > Este aviso é exibido na carteira antes do primeiro consentimento e pode ser reaberto a qualquer momento. A versão aceita é registrada no recibo de consentimento (campo `notice_version`). Todos os dados desta PoC são sintéticos e os papéis de banco e fintech são simulados.
 
@@ -25,7 +25,7 @@
 | Maioridade (sim/não)                                | Provar que você tem 18 anos ou mais **sem mostrar sua data de nascimento**                               |
 | Faixa de renda, restrição cadastral, faixa de score | Análise de crédito, **só se você autorizar**                                                             |
 | Chave, senha e código TOTP                          | Proteger a sua carteira. Nunca saem do seu dispositivo                                                   |
-| Texto que você escreve ao assistente                | Responder suas dúvidas. Dados pessoais no texto são trocados por códigos antes de chegar ao modelo de IA |
+| Texto que você escreve ao assistente                | Responder suas dúvidas. CPF, CNPJ, telefone, e-mail, chave Pix e seu nome (quando você se apresenta) são trocados por códigos antes de chegar ao modelo de IA |
 
 Não tratamos dados pessoais sensíveis (como saúde, biometria ou religião).
 
@@ -55,7 +55,9 @@ A blockchain guarda apenas seu identificador (DID), códigos de verificação (h
 
 ## 7. O assistente de IA
 
-O assistente roda no seu dispositivo. Ele **não decide** sobre crédito. Só consulta um atributo seu se houver autorização vigente, e recebe o mínimo (por exemplo, a faixa de renda, não o valor).
+O assistente roda no seu dispositivo (ou na sua rede), sem enviar texto a serviços externos de IA. Ele **não decide** sobre crédito: explica produtos e critérios públicos, e a decisão é da equipe da fintech, com revisão humana. Só consulta um atributo seu se houver autorização vigente para a fintech e para aquela finalidade, e recebe o mínimo: a faixa de renda, e não o valor; o sim/não da maioridade, e não a data de nascimento; um código no lugar do CPF e do nome. Cada consulta fica no histórico da sua carteira (qual atributo, para quê e se foi liberado), sem o valor.
+
+As respostas se baseiam só em documentos públicos da fintech (produtos, política de crédito e perguntas frequentes). Nada do que você escreve é guardado nessa base nem usado para treinar a IA, e a conversa termina com a sessão. Em cada resposta você pode ver exatamente o que o modelo recebeu.
 
 ## 8. Seus direitos e como exercê-los
 
@@ -88,3 +90,4 @@ Cada nova versão tem número próprio e a carteira pede um novo aceite antes de
 | Versão | Data                   | Alteração      |
 | ------ | ---------------------- | -------------- |
 | 1.0    | 2026-10-22             | Versão inicial |
+| 1.1    | 2026-10-27             | Assistente de IA (Épico 4): nome também é trocado por código, base de conhecimento pública, registro das consultas a atributos |

@@ -20,6 +20,7 @@ from ssi_poc4 import paths
 from ssi_poc4.credentials import schema
 
 DOCUMENTOS = [
+    "auditoria-nao-discriminacao.md",
     "aviso-de-privacidade.md",
     "gestao-de-incidentes.md",
     "ppsi-priorizacao.md",
@@ -84,3 +85,21 @@ def test_decisao_de_maioridade_no_ripd_e_no_registro(registro):
     assert "US22" in ripd and "maior_de_18" in ripd
     emissao = next(op for op in registro["operacoes"] if op["id"] == "OP-02")
     assert f"idade_minima_{schema.IDADE_MINIMA}" in emissao.get("regras", [])
+
+
+def test_regras_do_agente_no_registro(registro):
+    """Épico 4: o atendimento pelo agente declara as salvaguardas implementadas."""
+    from ssi_poc4.agent.tools import FORMA_MINIMA
+
+    agente = next(op for op in registro["operacoes"] if op["id"] == "OP-06")
+    assert {
+        "tokenizacao_antes_do_llm",
+        "consentimento_on_chain",
+        "forma_minima",
+        "inferencia_local",
+        "base_rag_publica",
+        "sem_decisao_de_credito",
+    } <= set(agente.get("regras", []))
+    # Nenhum atributo que a ferramenta nunca libera aparece entre os dados da operação
+    nunca = {nome for nome, forma in FORMA_MINIMA.items() if forma is None}
+    assert not nunca & set(agente["dados"])
