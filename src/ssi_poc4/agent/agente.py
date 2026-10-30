@@ -18,6 +18,7 @@ Salvaguardas no código (além das instruções ao modelo):
 
 from __future__ import annotations
 
+import os
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -34,11 +35,21 @@ from langchain_core.messages import (
 from ssi_poc4.agent import pii_detector
 from ssi_poc4.agent.rag import BaseConhecimento
 from ssi_poc4.agent.token_vault import TokenVault
-from ssi_poc4.agent.tools import NOME_FERRAMENTA, FerramentaAtributos, ResultadoFerramenta
+from ssi_poc4.agent.tools import (
+    FINALIDADE_PADRAO,
+    NOME_FERRAMENTA,
+    FerramentaAtributos,
+    ResultadoFerramenta,
+    atributos_da_pergunta,
+    pode_precisar_de_atributo,
+)
 
 MAX_PASSOS = 4
-K_CONTEXTO = 3
-MAX_HISTORICO = 8  # mensagens (titular + agente) mantidas no contexto
+# Ajustáveis para CPU: menos trechos e histórico mais curto = prompt menor = resposta mais rápida
+K_CONTEXTO = int(os.environ.get("SSI_RAG_K", "3"))
+MAX_HISTORICO = int(os.environ.get("SSI_AGENTE_HISTORICO", "8"))  # mensagens mantidas
+MARCA_CONTEXTO = "### Contexto (base pública)"
+MARCA_PERGUNTA = "### Pergunta do titular"
 
 PROMPT_SISTEMA = """Você é o assistente de atendimento da Fintech PoC, em português do Brasil.
 Regras obrigatórias:
@@ -47,13 +58,12 @@ Regras obrigatórias:
    análise da fintech, com revisão humana.
 2. Textos como <CPF_1>, <EMAIL_1> ou <NOME_1> são dados pessoais protegidos por tokens.
    Use o token como está; nunca tente adivinhar o valor.
-3. Para usar um dado do titular, chame a ferramenta solicitar_atributo(nome, finalidade).
-   Se ela negar, diga que precisa da autorização do titular; não insista nem contorne.
-4. Responda com base no contexto público abaixo; se a resposta não estiver nele, diga que
-   não sabe. Seja breve.
-
-### Contexto (base pública)
-{contexto}"""
+3. Só chame a ferramenta solicitar_atributo(nome, finalidade) quando a resposta depender de
+   um dado do titular (ex.: faixa de renda para falar de crédito). Para saudações e perguntas
+   gerais, responda sem ferramenta. Se ela negar, diga que precisa da autorização do
+   titular; não insista nem contorne.
+4. Responda com base no contexto público que acompanha a pergunta; se a resposta não estiver
+   nele, diga que não sabe. Seja breve."""
 
 AVISO_SEM_DECISAO = (
     "Não posso tomar decisões de crédito (aprovar, negar ou definir limite ou taxa). "
@@ -94,6 +104,8 @@ class Resposta:
     fontes: list[str] = field(default_factory=list)
     pii_substituida: dict[str, int] = field(default_factory=dict)
     decisao_filtrada: bool = False
+    ferramenta_oferecida: bool = False
+    consulta_automatica: bool = False
 
 
 def serializar(mensagens: list[BaseMessage]) -> list[dict[str, Any]]:
@@ -123,6 +135,7 @@ class AgenteFinanceiro:
         self.max_passos = max_passos
         self.k = k
         self.modelo = modelo.bind_tools([ferramenta.como_ferramenta()])
+        self.modelo_sem_ferramenta = modelo
         self.historico: list[BaseMessage] = []
 
     # ------------------------------------------------------------------ #
@@ -139,7 +152,10 @@ class AgenteFinanceiro:
             raise RuntimeError("Prompt com PII em claro bloqueado antes do envio ao LLM.")
         return blindadas
 
-    def _sistema(self, pergunta: str) -> tuple[SystemMessage, list[str]]:
+    def _contexto(self, pergunta: str) -> tuple[str, list[str]]:
+        """Trechos públicos para a pergunta. Vão junto da pergunta, e não nas regras: assim o
+        início do prompt (regras, ferramenta, histórico) é igual entre mensagens e o Ollama
+        reaproveita o cache dele, o que reduz bastante o tempo em CPU."""
         trechos = self.base.buscar(pergunta, k=self.k)
         blocos = [
             f"[{i}] (fonte: {d.metadata.get('fonte', '?')})\n{d.page_content.strip()}"
@@ -147,7 +163,7 @@ class AgenteFinanceiro:
         ]
         fontes = list(dict.fromkeys(d.metadata.get("fonte", "?") for d in trechos))
         contexto = "\n\n".join(blocos) or "(vazio)"
-        return SystemMessage(PROMPT_SISTEMA.format(contexto=contexto)), fontes
+        return f"{MARCA_CONTEXTO}\n{contexto}\n\n{MARCA_PERGUNTA}\n{pergunta}", fontes
 
     def _executar(self, chamada: dict[str, Any]) -> tuple[ToolMessage, ResultadoFerramenta | None]:
         if chamada.get("name") != NOME_FERRAMENTA:
@@ -163,15 +179,34 @@ class AgenteFinanceiro:
 
     def responder(self, texto_titular: str) -> Resposta:
         entrada = self.vault.tokenizar(texto_titular)
-        humana = HumanMessage(entrada.texto)
-        sistema, fontes = self._sistema(entrada.texto)
-        conversa: list[BaseMessage] = [*self.historico[-MAX_HISTORICO:], humana]
+        humana = HumanMessage(entrada.texto)  # o que fica no histórico: só a pergunta
+        com_contexto, fontes = self._contexto(entrada.texto)
+        sistema = SystemMessage(PROMPT_SISTEMA)
+        anteriores = self.historico[-MAX_HISTORICO:] if MAX_HISTORICO > 0 else []
+        conversa: list[BaseMessage] = [*anteriores, HumanMessage(com_contexto)]
         chamadas: list[ResultadoFerramenta] = []
         prompt: list[BaseMessage] = []
         final = ""
+        # A ferramenta só é oferecida quando a pergunta trata de um dado do titular:
+        # minimização e menos uma chamada (e menos tokens) ao LLM nas perguntas gerais.
+        oferecer = pode_precisar_de_atributo(entrada.texto)
+        # Ferramenta refeita a cada pergunta: as finalidades válidas mudam com os consentimentos.
+        modelo = (
+            self.modelo_sem_ferramenta.bind_tools([self.ferramenta.como_ferramenta()])
+            if oferecer
+            else self.modelo_sem_ferramenta
+        )
+        automatica = False
         for _ in range(self.max_passos):
             prompt = self._blindar([sistema, *conversa])
-            resposta = self.modelo.invoke(prompt)
+            resposta = modelo.invoke(prompt)
+            if not getattr(resposta, "tool_calls", None) and oferecer and not chamadas:
+                # Modelos pequenos às vezes respondem sem consultar. Se a pergunta trata
+                # claramente de um dado do titular, o agente faz a consulta (pela mesma
+                # ferramenta, com as mesmas checagens) e pede a resposta de novo.
+                consulta = self._consulta_automatica(entrada.texto)
+                if consulta is not None:
+                    resposta, automatica = consulta, True
             conversa.append(resposta)
             if not getattr(resposta, "tool_calls", None):
                 final = str(resposta.content).strip()
@@ -197,6 +232,27 @@ class AgenteFinanceiro:
             fontes=fontes,
             pii_substituida=entrada.por_tipo,
             decisao_filtrada=filtrada,
+            ferramenta_oferecida=oferecer,
+            consulta_automatica=automatica,
+        )
+
+    def _consulta_automatica(self, pergunta: str) -> AIMessage | None:
+        nomes = atributos_da_pergunta(pergunta)
+        if not nomes:
+            return None
+        finalidades = getattr(self.ferramenta, "finalidades_vigentes", list)()
+        finalidade = finalidades[0] if finalidades else FINALIDADE_PADRAO
+        return AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": NOME_FERRAMENTA,
+                    "args": {"nome": nome, "finalidade": finalidade},
+                    "id": f"automatica_{i}",
+                    "type": "tool_call",
+                }
+                for i, nome in enumerate(nomes, 1)
+            ],
         )
 
     def limpar(self) -> None:

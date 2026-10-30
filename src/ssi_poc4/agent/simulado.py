@@ -22,24 +22,15 @@ from collections.abc import Sequence
 from typing import Any
 
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.utils.function_calling import convert_to_openai_tool
 
 from ssi_poc4.agent.token_vault import RE_TOKEN
+from ssi_poc4.agent.tools import FINALIDADE_PADRAO, atributos_da_pergunta
 from ssi_poc4.credentials import schema
 
-FINALIDADE = "análise de crédito"
-INTENCOES: list[tuple[str, tuple[str, ...]]] = [
-    (r"\b(credito|emprestimo|cartao|limite|financiamento)\b", ("maior_de_18", "renda_faixa")),
-    (r"\b(minha|qual (e )?a) (faixa de )?renda\b", ("renda_faixa",)),
-    (r"\bscore\b", ("score_faixa",)),
-    (r"\brestric", ("restricao_cadastral",)),
-    (r"\b(maior de idade|maioridade|maior de 18)\b", ("maior_de_18",)),
-    (r"\b(data de nascimento|quando nasci|minha idade)\b", ("data_nascimento",)),
-    (r"\b(meu nome|nome completo)\b", ("nome_completo",)),
-    (r"\b(qual|consulte|confira|verifique)\b.*\bmeu cpf\b", ("cpf",)),
-]
+FINALIDADE = FINALIDADE_PADRAO
 VALORES_LEGIVEIS = {
     "ate_3k": "até R$ 3 mil",
     "3k_5k": "de R$ 3 mil a R$ 5 mil",
@@ -56,13 +47,7 @@ def _simples(texto: str) -> str:
     return unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().lower()
 
 
-def intencoes(texto: str) -> list[str]:
-    alvo = _simples(RE_TOKEN.sub(" ", texto))
-    atributos: list[str] = []
-    for padrao, nomes in INTENCOES:
-        if re.search(padrao, alvo):
-            atributos += [n for n in nomes if n not in atributos]
-    return atributos
+intencoes = atributos_da_pergunta  # mesmas regras de assunto do agente
 
 
 def _legivel(nome: str, valor: Any) -> str:
@@ -71,9 +56,10 @@ def _legivel(nome: str, valor: Any) -> str:
     return VALORES_LEGIVEIS.get(str(valor), str(valor))
 
 
-def _secoes(sistema: str) -> list[tuple[str, str, str]]:
+def _secoes(texto: str) -> list[tuple[str, str, str]]:
     """(fonte, título da seção, parágrafo) de cada bloco do contexto público."""
-    partes = RE_BLOCO.split(sistema.split("### Contexto", 1)[-1])
+    contexto = texto.split("### Contexto", 1)[-1].split("### Pergunta do titular", 1)[0]
+    partes = RE_BLOCO.split(contexto)
     secoes = []
     for fonte, corpo in zip(partes[1::2], partes[2::2], strict=False):
         titulo = ""
@@ -137,7 +123,7 @@ class ModeloSimulado(BaseChatModel):
     # ------------------------------------------------------------------ #
     def _responder(self, messages: list[BaseMessage], ferramentas: set[str]) -> AIMessage:
         ultima = max(i for i, m in enumerate(messages) if isinstance(m, HumanMessage))
-        pergunta = str(messages[ultima].content)
+        pergunta = str(messages[ultima].content).split("### Pergunta do titular\n", 1)[-1]
         resultados = [m for m in messages[ultima + 1 :] if isinstance(m, ToolMessage)]
         pedidos = intencoes(pergunta)
         if pedidos and not resultados and "solicitar_atributo" in ferramentas:
@@ -183,7 +169,9 @@ class ModeloSimulado(BaseChatModel):
                 f"Não tenho autorização para consultar {', '.join(negados)}. Para isso, é "
                 "preciso que você autorize na carteira quando a fintech pedir."
             )
-        sistema = next((str(m.content) for m in messages if isinstance(m, SystemMessage)), "")
+        sistema = next(
+            (str(m.content) for m in reversed(messages) if "### Contexto" in str(m.content)), ""
+        )
         trecho = melhor_trecho(sistema, RE_TOKEN.sub(" ", pergunta))
         if trecho:
             fonte, titulo, paragrafo = trecho

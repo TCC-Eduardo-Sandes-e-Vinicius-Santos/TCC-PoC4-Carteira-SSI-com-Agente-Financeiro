@@ -80,9 +80,18 @@ services:
       SSI_CHAIN_BACKEND: rpc
       CHAIN_RPC_URL: http://chain:8545
       SSI_LLM_BACKEND: ${SSI_LLM_BACKEND:-mock}
-      OLLAMA_HOST: http://ollama:11434
+      # Ollama do Compose (padrão) ou o instalado no próprio computador, que usa a GPU:
+      # OLLAMA_HOST_APP=http://host.docker.internal:11434 no .env
+      OLLAMA_HOST: ${OLLAMA_HOST_APP:-http://ollama:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1:8b}
       OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-nomic-embed-text}
+      # Desempenho do agente (README, "Desempenho do LLM")
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
+      OLLAMA_NUM_PREDICT: ${OLLAMA_NUM_PREDICT:-320}
+      OLLAMA_NUM_CTX: ${OLLAMA_NUM_CTX:-4096}
+      SSI_RAG_K: ${SSI_RAG_K:-3}
+      SSI_AGENTE_HISTORICO: ${SSI_AGENTE_HISTORICO:-8}
+      SSI_RAG_STORE: ${SSI_RAG_STORE:-chroma}
       SSI_PREFLIGHT_TIMEOUT: ${SSI_PREFLIGHT_TIMEOUT:-60}
       SSI_OWNER_DELAY: ${SSI_OWNER_DELAY:-172800}
       SSI_RECOVERY_DELAY: ${SSI_RECOVERY_DELAY:-86400}
@@ -95,6 +104,8 @@ services:
       - "127.0.0.1:8501:8501"
     volumes:
       - wallet-data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # Ollama do host (Linux; no Docker Desktop já existe)
     networks: [frontend, backend]
     read_only: true
     tmpfs:

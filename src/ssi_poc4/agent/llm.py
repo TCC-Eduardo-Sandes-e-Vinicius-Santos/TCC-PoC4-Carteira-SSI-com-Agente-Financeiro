@@ -23,6 +23,14 @@ MODELO_PADRAO = "llama3.1:8b"
 EMBED_PADRAO = "nomic-embed-text"
 HOST_PADRAO = "http://localhost:11434"
 TEMPERATURA = 0.1
+# Desempenho em CPU: mantém o modelo carregado entre mensagens (o padrão do Ollama
+# descarrega após 5 min, e recarregar um 8B leva dezenas de segundos) e limita o
+# tamanho da resposta. Ajustáveis por OLLAMA_KEEP_ALIVE e OLLAMA_NUM_PREDICT.
+KEEP_ALIVE = "30m"
+NUM_PREDICT = 320
+# Janela explícita: regras + ferramenta + contexto + histórico cabem com folga; sem ela, a
+# janela padrão do Ollama pode cortar o início do prompt sem aviso.
+NUM_CTX = 4096
 
 
 def backend_configurado(backend: str | None = None) -> str:
@@ -49,7 +57,14 @@ def criar_modelo(backend: str | None = None):
         return ModeloSimulado()
     from langchain_ollama import ChatOllama
 
-    return ChatOllama(model=nome_modelo(), base_url=host_ollama(), temperature=TEMPERATURA)
+    return ChatOllama(
+        model=nome_modelo(),
+        base_url=host_ollama(),
+        temperature=TEMPERATURA,
+        keep_alive=os.environ.get("OLLAMA_KEEP_ALIVE", KEEP_ALIVE),
+        num_predict=int(os.environ.get("OLLAMA_NUM_PREDICT", NUM_PREDICT)),
+        num_ctx=int(os.environ.get("OLLAMA_NUM_CTX", NUM_CTX)),
+    )
 
 
 def criar_embeddings(backend: str | None = None):

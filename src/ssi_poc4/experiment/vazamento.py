@@ -84,13 +84,11 @@ def gerar_mensagens(n: int, seed: int = 42, ofuscados: bool = False) -> list[Men
 
 
 def prompt_direto(texto: str) -> str:
-    return PROMPT_SISTEMA.format(contexto="(vazio)") + "\n\nTitular: " + texto
+    return PROMPT_SISTEMA + "\n\nTitular: " + texto
 
 
 def prompt_com_pipeline(texto: str, vault: TokenVault) -> str:
-    return (
-        PROMPT_SISTEMA.format(contexto="(vazio)") + "\n\nTitular: " + vault.tokenizar(texto).texto
-    )
+    return PROMPT_SISTEMA + "\n\nTitular: " + vault.tokenizar(texto).texto
 
 
 def _coberto(p: PII, texto: str, tokenizado) -> bool:

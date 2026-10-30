@@ -19,6 +19,7 @@ atributo, a finalidade e o resultado, nunca o valor.
 from __future__ import annotations
 
 import json
+import re
 import unicodedata
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -49,6 +50,51 @@ DESCRICAO = (
     "vigente no ConsentRegistry; o valor vem na forma mínima (faixa, sim/não ou token). "
     f"Atributos: {', '.join(schema.ATRIBUTOS)}."
 )
+
+
+# Assuntos que dependem de um dado do titular. Fora deles, o agente nem recebe a
+# ferramenta (minimização: perguntas gerais e saudações não abrem acesso a atributos).
+_RE_ASSUNTO_PESSOAL = re.compile(
+    r"\b(credito|emprestimo|financiamento|cartao|limite|renda|salario|ganho|score|"
+    r"restric|nome( completo)?|cpf|idade|maior de|maioridade|nascimento|aniversario|"
+    r"meus dados|meu cadastro|perfil|elegivel|aprovad|posso pedir|consigo)"
+)
+
+
+FINALIDADE_PADRAO = "análise de crédito"
+# Assunto da pergunta -> atributos que a respondem (usado pela consulta automática do
+# agente e pelo modelo simulado).
+ATRIBUTOS_POR_ASSUNTO: list[tuple[str, tuple[str, ...]]] = [
+    (r"\b(credito|emprestimo|cartao|limite|financiamento)\b", ("maior_de_18", "renda_faixa")),
+    (r"\b(minha|qual (e )?a) (faixa de )?renda\b", ("renda_faixa",)),
+    (r"\bscore\b", ("score_faixa",)),
+    (r"\brestric", ("restricao_cadastral",)),
+    (r"\b(maior de idade|maioridade|maior de 18)\b", ("maior_de_18",)),
+    (r"\b(data de nascimento|quando nasci|minha idade)\b", ("data_nascimento",)),
+    (r"\b(meu nome|nome completo)\b", ("nome_completo",)),
+    (r"\b(qual|consulte|confira|verifique)\b.*\bmeu cpf\b", ("cpf",)),
+]
+_RE_TOKEN = re.compile(r"<[A-Z]+_\d+>")
+
+
+def _simples(texto: str) -> str:
+    return unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().lower()
+
+
+def atributos_da_pergunta(texto: str) -> list[str]:
+    """Atributos de que a pergunta (tokenizada) trata, na ordem em que aparecem nas regras."""
+    alvo = _simples(_RE_TOKEN.sub(" ", texto))
+    atributos: list[str] = []
+    for padrao, nomes in ATRIBUTOS_POR_ASSUNTO:
+        if re.search(padrao, alvo):
+            atributos += [n for n in nomes if n not in atributos]
+    return atributos
+
+
+def pode_precisar_de_atributo(texto: str) -> bool:
+    """A pergunta (tokenizada) trata de algo que depende de um atributo do titular?"""
+    sem_acento = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().lower()
+    return bool(_RE_ASSUNTO_PESSOAL.search(sem_acento))
 
 
 @dataclass(frozen=True)
@@ -107,6 +153,16 @@ class FerramentaAtributos:
             ):
                 return item
         return None
+
+    def finalidades_vigentes(self) -> list[str]:
+        """Finalidades com recibo vigente para este verificador (como o titular as aprovou)."""
+        agora = self.relogio()
+        vistas: dict[str, str] = {}
+        for item in reversed(self.carteira.consentimentos):
+            r = item.get("recibo") or {}
+            if recibos.vigente_localmente(item, agora) and r.get("verificador") == self.verificador:
+                vistas.setdefault(normalizar_finalidade(r.get("finalidade", "")), r["finalidade"])
+        return list(vistas.values())
 
     def _valor_da_credencial(self, nome: str) -> tuple[bool, Any]:
         """(encontrado, valor) a partir de uma credencial não revogada da carteira."""
@@ -179,9 +235,30 @@ class FerramentaAtributos:
         """A ferramenta no formato LangChain (para ``bind_tools``)."""
         from langchain_core.tools import StructuredTool
 
+        # Opções fechadas (JSON Schema "enum"): nomes exatos dos atributos e só as
+        # finalidades que o titular aprovou. Modelos pequenos erram menos e não "inventam"
+        # outra finalidade; a checagem de consentimento continua valendo de qualquer forma.
+        finalidades = self.finalidades_vigentes() or [FINALIDADE_PADRAO]
+        esquema = {
+            "type": "object",
+            "properties": {
+                "nome": {
+                    "type": "string",
+                    "enum": list(schema.ATRIBUTOS),
+                    "description": "Atributo do titular.",
+                },
+                "finalidade": {
+                    "type": "string",
+                    "enum": finalidades,
+                    "description": "Finalidade aprovada pelo titular.",
+                },
+            },
+            "required": ["nome", "finalidade"],
+        }
+
         def solicitar_atributo(nome: str, finalidade: str) -> str:
             return self.solicitar_atributo(nome, finalidade).para_llm()
 
         return StructuredTool.from_function(
-            solicitar_atributo, name=NOME_FERRAMENTA, description=DESCRICAO
+            solicitar_atributo, name=NOME_FERRAMENTA, description=DESCRICAO, args_schema=esquema
         )

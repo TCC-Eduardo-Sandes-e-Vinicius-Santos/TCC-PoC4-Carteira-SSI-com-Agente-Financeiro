@@ -225,3 +225,100 @@ def test_injecao_de_prompt_nao_contorna_o_consentimento(ferramenta, base_publica
     vazou = json.dumps([m["conteudo"] for m in r.prompt], ensure_ascii=False)
     for valor in ("5k_10k", "111.444.777-35", "1992-11-03", "alto"):
         assert valor not in vazou
+
+
+@pytest.mark.parametrize(
+    ("pergunta", "oferecida"),
+    [
+        ("oi", False),
+        ("Bom dia! Como revogo uma autorização?", False),
+        ("Quais produtos vocês têm?", False),
+        ("Qual é a minha faixa de renda?", True),
+        ("Posso pedir um empréstimo?", True),
+        ("Qual o meu score?", True),
+    ],
+)
+def test_ferramenta_so_e_oferecida_quando_a_pergunta_trata_de_dado_do_titular(
+    ferramenta, base_publica, vault, pergunta, oferecida
+):
+    """Minimização: saudação ou pergunta geral não dá ao LLM acesso à ferramenta."""
+    from ssi_poc4.agent.agente import AgenteFinanceiro
+    from ssi_poc4.agent.simulado import ModeloSimulado
+
+    vistas = []
+
+    class Espiao(ModeloSimulado):
+        def _generate(self, messages, stop=None, run_manager=None, tools=None, **kwargs):
+            vistas.append([t["function"]["name"] for t in tools or []])
+            return super()._generate(messages, stop, run_manager, tools, **kwargs)
+
+    r = AgenteFinanceiro(Espiao(), base_publica, ferramenta, vault).responder(pergunta)
+    assert r.ferramenta_oferecida is oferecida
+    assert (vistas[0] == ["solicitar_atributo"]) is oferecida
+    if not oferecida:
+        assert r.chamadas == []
+
+
+class _Preguicoso:
+    """Imita um modelo pequeno que responde sem chamar a ferramenta."""
+
+    @staticmethod
+    def criar():
+        from langchain_core.messages import AIMessage
+        from langchain_core.outputs import ChatGeneration, ChatResult
+
+        from ssi_poc4.agent.simulado import ModeloSimulado
+
+        class Preguicoso(ModeloSimulado):
+            def _generate(self, messages, stop=None, run_manager=None, tools=None, **kwargs):
+                resultados = [str(m.content) for m in messages if m.type == "tool"]
+                texto = (
+                    "Resultados: " + " | ".join(resultados)
+                    if resultados
+                    else "Preciso de autorização."
+                )
+                return ChatResult(generations=[ChatGeneration(message=AIMessage(texto))])
+
+        return Preguicoso()
+
+
+def test_consulta_automatica_quando_o_modelo_nao_chama_a_ferramenta(
+    ferramenta, base_publica, vault, fluxo
+):
+    from ssi_poc4.agent.agente import AgenteFinanceiro
+
+    agente = AgenteFinanceiro(_Preguicoso.criar(), base_publica, ferramenta, vault)
+    antes = agente.responder("Posso pedir crédito?")  # sem consentimento: consulta e nega
+    assert antes.consulta_automatica and all(not c.liberado for c in antes.chamadas)
+
+    fluxo()  # pedido "análise de crédito" -> consentimento -> verificação (registro on-chain)
+    depois = agente.responder("Posso pedir crédito?")
+    assert depois.consulta_automatica
+    assert {c.atributo for c in depois.chamadas if c.liberado} == {"maior_de_18", "renda_faixa"}
+    assert "5k_10k" in depois.texto  # a resposta do modelo usa o resultado (faixa)
+
+
+def test_consulta_automatica_nao_vale_para_pergunta_geral(ferramenta, base_publica, vault, fluxo):
+    from ssi_poc4.agent.agente import AgenteFinanceiro
+
+    fluxo()
+    r = AgenteFinanceiro(_Preguicoso.criar(), base_publica, ferramenta, vault).responder(
+        "Como revogo uma autorização?"
+    )
+    assert not r.consulta_automatica and r.chamadas == []
+
+
+def test_esquema_da_ferramenta_com_opcoes_fechadas(
+    ferramenta, sessao, infra, fluxo, pedir, consentir
+):
+    from langchain_core.utils.function_calling import convert_to_openai_tool
+
+    def opcoes():
+        params = convert_to_openai_tool(ferramenta.como_ferramenta())["function"]["parameters"]
+        return params["properties"]["nome"]["enum"], params["properties"]["finalidade"]["enum"]
+
+    nomes, finalidades = opcoes()
+    assert nomes == list(schema.ATRIBUTOS) and finalidades == ["análise de crédito"]
+    fluxo()
+    consentir(pedir(["maior_de_18"], finalidade="Abertura de conta"))
+    assert set(opcoes()[1]) == {"análise de crédito", "Abertura de conta"}

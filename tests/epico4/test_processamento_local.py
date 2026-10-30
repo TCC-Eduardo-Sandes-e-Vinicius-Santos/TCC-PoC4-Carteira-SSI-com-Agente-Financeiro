@@ -194,3 +194,17 @@ def test_agente_real_ponta_a_ponta(fluxo, ferramenta, vault):
     r = agente.responder("Meu CPF é 123.456.789-09. Qual é a minha faixa de renda?")
     assert "123.456.789-09" not in str(r.prompt)
     assert r.texto
+
+
+def test_inicio_do_prompt_estavel_entre_mensagens(agente, fluxo):
+    """Desempenho em CPU: regras e histórico vêm antes do contexto variável, então o
+    Ollama reaproveita o cache do prefixo do prompt de uma mensagem para a outra."""
+    fluxo()
+    primeira = agente.responder("Como revogo uma autorização?")
+    segunda = agente.responder("Quais são as taxas do crédito pessoal?")
+    assert primeira.prompt[0] == segunda.prompt[0]  # mesmas regras, sem contexto embutido
+    assert "### Contexto" not in primeira.prompt[0]["conteudo"]
+    # a 2ª chamada começa com as regras + a 1ª pergunta (sem contexto) + a 1ª resposta
+    assert segunda.prompt[1]["conteudo"] == primeira.pergunta
+    assert segunda.prompt[2]["conteudo"] == primeira.texto
+    assert "### Contexto" in segunda.prompt[3]["conteudo"]
