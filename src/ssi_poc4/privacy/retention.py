@@ -15,7 +15,7 @@ na carteira, no histórico local; no verificador, em ``eventos_expurgo``.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import yaml
@@ -53,7 +53,7 @@ def _ts(texto: Any) -> int | None:
 
 
 def _iso(ts: int) -> str:
-    return datetime.fromtimestamp(int(ts), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.fromtimestamp(int(ts), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _evento(categoria: str, quantidade: int, regra: str, dias: int, agora: int) -> dict[str, Any]:

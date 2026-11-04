@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PYTHON_VERSION: "3.10"
+  PYTHON_VERSION: "3.12"
   SOLC_VERSION: "0.8.24"
   SSI_CHAIN_BACKEND: eth-tester     # nó em memória, sem Docker
   SSI_LLM_BACKEND: mock             # sem Ollama no CI (testes reais: pytest -m llm, localmente)
@@ -43,7 +43,7 @@ jobs:
         run: ruff format --check .
 
   test:
-    name: Testes (Python 3.10)
+    name: Testes (Python 3.12)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

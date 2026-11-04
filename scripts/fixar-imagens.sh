@@ -9,7 +9,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-PYTHON_IMAGE=${PYTHON_IMAGE:-python:3.10-slim-bookworm}
+PYTHON_IMAGE=${PYTHON_IMAGE:-python:3.12-slim-bookworm}
 FOUNDRY_IMAGE=${FOUNDRY_IMAGE:-ghcr.io/foundry-rs/foundry:v1.8.5}
 OLLAMA_IMAGE=${OLLAMA_IMAGE:-ollama/ollama:0.40.3}
 

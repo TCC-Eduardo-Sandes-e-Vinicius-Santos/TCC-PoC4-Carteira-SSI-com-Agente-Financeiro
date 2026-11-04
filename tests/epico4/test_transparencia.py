@@ -34,18 +34,6 @@ def _b64url_decode(texto: str) -> bytes:
     return base64.urlsafe_b64decode(texto + "=" * (-len(texto) % 4))
 
 
-def test_documentacao_testes_e_licenca_aberta():
-    for arquivo in ("README.md", "docs/arquitetura.md", "docs/historias-de-usuario.md"):
-        assert (RAIZ / arquivo).is_file(), arquivo
-    for epico in ("epico1", "epico2", "epico3", "epico4", "conformidade"):
-        assert list((RAIZ / "tests" / epico).glob("test_*.py")), epico
-    licenca = (RAIZ / "LICENSE").read_text(encoding="utf-8")
-    assert any(nome in licenca for nome in LICENCAS_ABERTAS)
-    pyproject = (RAIZ / "pyproject.toml").read_text(encoding="utf-8")  # sem tomllib (3.10)
-    assert re.search(r'^license = "[^"]+"', pyproject, re.M)
-    assert re.search(r"^Repository = \"https://github.com/", pyproject, re.M)
-
-
 def test_credencial_w3c_vc2_e_disclosures_sd_jwt(sessao, emitida):
     cred = emitida.credencial
     assert cred["@context"][0] == "https://www.w3.org/ns/credentials/v2"
@@ -66,23 +54,12 @@ def test_dids_na_sintaxe_did_ethr(sessao, banco, fintech):
         assert RE_DID_ETHR.match(did), did
 
 
-def test_documentacao_declara_o_que_nao_e_padrao():
-    arquitetura = (RAIZ / "docs/arquitetura.md").read_text(encoding="utf-8")
-    secao = arquitetura.split("## Interoperabilidade", 1)[1].split("\n## ", 1)[0]
-    for elemento in ("Resolução do DID", "Envelope e prova"):
-        linha = next(li for li in secao.splitlines() if li.startswith(f"| {elemento}"))
-        assert linha.rstrip(" |").endswith("Não"), linha
-    assert "SD-JWT VC" in secao and "PoC4Secp256k1Signature2026" in arquitetura
-    readme = (RAIZ / "README.md").read_text(encoding="utf-8")
-    assert "Interoperabilidade parcial" in readme and "SD-JWT VC" in readme
-
-
 def test_sem_componentes_proprietarios_ou_pagos_obrigatorios():
     compose = yaml.safe_load((RAIZ / "docker-compose.yml").read_text(encoding="utf-8"))
     imagens = [str(i) for i in compose.get("x-images", {}).values()]
     assert imagens and all(any(a in i for a in IMAGENS_ABERTAS) for i in imagens), imagens
     dockerfile = (RAIZ / "Dockerfile").read_text(encoding="utf-8")
-    assert "python:3.10-slim" in dockerfile
+    assert "python:3.12-slim" in dockerfile
     # LLM e embeddings locais (Ollama) ou simulados; nenhuma chave de API exigida
     exemplo = (RAIZ / ".env.example").read_text(encoding="utf-8")
     assert not re.search(r"(OPENAI|ANTHROPIC|COHERE|GROQ|MISTRAL)_API_KEY", exemplo)

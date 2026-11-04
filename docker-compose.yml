@@ -71,7 +71,7 @@ services:
       context: .
       target: runtime
       args:
-        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.10-slim-bookworm}
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.12-slim-bookworm}
     image: ssi-poc4:local
     depends_on:
       chain:
@@ -122,7 +122,7 @@ services:
       context: .
       target: dev
       args:
-        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.10-slim-bookworm}
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.12-slim-bookworm}
     image: ssi-poc4:dev
     environment:
       SSI_CHAIN_BACKEND: eth-tester

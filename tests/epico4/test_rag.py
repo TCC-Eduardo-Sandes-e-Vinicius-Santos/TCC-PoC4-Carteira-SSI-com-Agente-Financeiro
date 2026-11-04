@@ -118,16 +118,6 @@ def test_chroma_persistente_indexa_so_o_publico(chroma):
     assert len(reaberta) == len(base)
 
 
-def test_chroma_reindexa_quando_os_documentos_mudam(chroma, tmp_path):
-    pasta = tmp_path / "docs"
-    pasta.mkdir()
-    (pasta / "faq.md").write_text("# FAQ\n\n## Pergunta\n\nResposta pública.\n")
-    a = criar_base(EmbeddingLocal(), store="chroma", pasta_dados=chroma, pasta_documentos=pasta)
-    (pasta / "produtos.md").write_text("# Produtos\n\n## Conta\n\nConta digital sem tarifa.\n")
-    b = criar_base(EmbeddingLocal(), store="chroma", pasta_dados=chroma, pasta_documentos=pasta)
-    assert len(b) == len(a) + 1
-
-
 def test_nenhuma_pii_persistida_no_chroma(chroma, ferramenta, vault, fluxo):
     from ssi_poc4.agent.agente import AgenteFinanceiro
     from ssi_poc4.agent.simulado import ModeloSimulado

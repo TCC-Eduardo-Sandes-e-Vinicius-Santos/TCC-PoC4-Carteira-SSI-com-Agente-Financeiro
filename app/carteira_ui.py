@@ -9,7 +9,7 @@ do titular). Em uso real, cada guardião votaria da própria carteira.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import streamlit as st
 
@@ -57,7 +57,7 @@ def registro_ou_erro() -> RegistroDID | None:
 
 
 def _quando(ts: int) -> str:
-    return datetime.fromtimestamp(ts, timezone.utc).strftime("%d/%m/%Y %H:%M UTC")
+    return datetime.fromtimestamp(ts, UTC).strftime("%d/%m/%Y %H:%M UTC")
 
 
 def _executar(acao, sucesso: str | None = None) -> None:

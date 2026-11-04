@@ -23,7 +23,7 @@ import json
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -48,13 +48,11 @@ class ErroEmissor(ValueError):
 
 
 def iso(ts: int) -> str:
-    return datetime.fromtimestamp(int(ts), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.fromtimestamp(int(ts), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def de_iso(texto: str) -> int:
-    return int(
-        datetime.strptime(texto, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
-    )
+    return int(datetime.strptime(texto, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC).timestamp())
 
 
 def validade_padrao_dias() -> int:
@@ -133,12 +131,12 @@ class Emissor:
         """Valida, assina, ancora e devolve a credencial. Levanta ``ErroValidacao``."""
         identidade_de(titular_did)  # DID bem formado
         agora = self.agora()
-        referencia = datetime.fromtimestamp(agora, timezone.utc).date()
+        referencia = datetime.fromtimestamp(agora, UTC).date()
         claims = schema.montar_claims(dados, referencia)
 
         disclosures = [sd.criar_disclosure(nome, claims[nome]) for nome in schema.ATRIBUTOS]
         valida_ate = int(
-            (datetime.fromtimestamp(agora, timezone.utc) + timedelta(days=self.validade_dias))
+            (datetime.fromtimestamp(agora, UTC) + timedelta(days=self.validade_dias))
             .replace(microsecond=0)
             .timestamp()
         )

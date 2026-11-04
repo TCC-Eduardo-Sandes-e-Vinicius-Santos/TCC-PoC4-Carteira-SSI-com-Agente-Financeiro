@@ -151,7 +151,7 @@ root/
 
 ### Pré-requisitos
 
-1. **Docker** com Compose v2 (`docker compose`) **ou** Python 3.10 local.
+1. **Docker** com Compose v2 (`docker compose`) **ou** Python 3.12 local.
 2. Para o agente de IA real: ~6 GB de RAM livres para o `llama3.1:8b` (lento em CPU). O modelo precisa suportar *tool calling* (o `llama3:8b` não suporta). Sem Ollama, o agente roda com `SSI_LLM_BACKEND=mock`.
 
 ### Configuração
@@ -192,7 +192,7 @@ A interface abre em `http://localhost:8501`. As portas são publicadas apenas em
 **Opção B - Python local (desenvolvimento):**
 
 ```bash
-python3.10 -m venv venv
+python3.12 -m venv venv
 source venv/bin/activate            # Windows: venv\Scripts\activate
 pip install -r requirements-dev.txt   # dependências travadas (lock)
 pip install --no-deps -e .            # o pacote ssi_poc4, em modo editável
@@ -238,7 +238,7 @@ O workflow `.github/workflows/ci.yml` roda em todo *push* e *pull request*, e se
 
 | Arquivo                                        | Uso                                                     |
 | ---------------------------------------------- | ------------------------------------------------------- |
-| `requirements.in` / `requirements.txt`         | Execução (alto nível / lock compilado para Python 3.10) |
+| `requirements.in` / `requirements.txt`         | Execução (alto nível / lock compilado para Python 3.12) |
 | `requirements-dev.in` / `requirements-dev.txt` | Testes, lint, segurança e notebooks                     |
 | `pyproject.toml`                               | Pacote `ssi_poc4`; lê as dependências do `requirements.in` |
 
@@ -286,4 +286,3 @@ Uma das métricas de avaliação desta PoC é o **iPriv** do PPSI 2.0, já aplic
 - **Ambiente de teste:** a cadeia é local e não substitui uma rede pública ou permissionada em produção.
 - **Controle 24 fora do iPriv:** a fintech é um ator simulado no mesmo ambiente; o compartilhamento titular → fintech é declarado como limitação.
 - **Papéis simulados:** RIPD, registro de operações e plano de incidentes são exercícios técnicos, sem controlador ou titulares reais, e não substituem parecer jurídico.
-- **Python 3.10:** a versão chega ao fim de suporte em outubro de 2026.

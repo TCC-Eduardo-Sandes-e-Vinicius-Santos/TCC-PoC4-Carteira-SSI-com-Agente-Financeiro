@@ -8,7 +8,7 @@ Critérios:
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -16,7 +16,7 @@ from ssi_poc4.credentials.schema import EmissaoRecusada, ErroValidacao
 
 
 def _data_com_idade(banco, anos: int, dias_a_mais: int = 0) -> str:
-    hoje = datetime.fromtimestamp(banco.agora(), timezone.utc).date()
+    hoje = datetime.fromtimestamp(banco.agora(), UTC).date()
     try:
         alvo = hoje.replace(year=hoje.year - anos)
     except ValueError:  # 29/02
