@@ -6,8 +6,6 @@
 Este documento descreve o funcionamento interno da PoC: os módulos que a compõem, como se comunicam, o fluxo desde a criação da identidade pelo titular até a verificação de uma credencial por um terceiro, e as decisões de design de segurança e privacidade adotadas, em especial: (i) o uso de blockchain apenas como âncora de confiança, sem armazenar dado pessoal; (ii) a divulgação seletiva por hash com sal; e (iii) a atuação de um agente de IA local que nunca recebe dados pessoais em claro. A finalidade do tratamento é viabilizar a verificação de identidade financeira (KYC) com controle do titular sobre seus dados. A implementação não compartilha dados com terceiros nem realiza transferência internacional.
 </div>
 
-> **Status:** Épicos 1 a 3 implementados e testados (`tests/epico1/` a `tests/epico3/`, `tests/conformidade/`): `identity/`, `chain/`, `credentials/`, `consent/`, `privacy/` e `incident/`, e os cinco contratos (`DIDRegistry`, `IssuerRegistry`, `CredentialStatus`, `ConsentRegistry` e `AuditLog`). O trecho do Épico 4 (`agent/`) continua como desenho-alvo.
-
 ---
 
 ## Visão Geral dos Componentes
@@ -29,7 +27,7 @@ Este documento descreve o funcionamento interno da PoC: os módulos que a compõ
         │                    │      │ pii_detector        │ │
         │                    │      │ token_vault (AES)   │ │
         │                    │      │ rag (ChromaDB)      │ │
-        │                    │      │ tools (consentimento)│ │
+        │                    │      │tools (consentimento)│ │
         │                    │      └──────┬──────────────┘ │
         │                    │             │ HTTP local     │
         │                    │      ┌──────▼──────────────┐ │
@@ -52,13 +50,13 @@ Este documento descreve o funcionamento interno da PoC: os módulos que a compõ
 
 ### `identity/` - Chaves, DID e Carteira
 
-- `keys.py`: gera o par de chaves **secp256k1** localmente com `eth-account`.
-- `did.py`: deriva o DID `did:ethr:0x<endereço>` a partir da chave pública. Como no ERC-1056, **o DID existe sem nenhuma transação**: o dono padrão é o próprio endereço. Isso atende **Existência** (*Gerar DID Local*, *Autoemitir Identidade*). O `DIDRegistry` da PoC é inspirado no ERC-1056, mas **não é** o registro canônico (tem guardiões e operações com atraso); por isso o DID é resolvido pelo `chain/client.py`, e não por resolvers `did:ethr` de terceiros (ver "Interoperabilidade").
+- `keys.py`: gera o par de chaves localmente.
+- `did.py`: deriva o DID a partir da chave pública. Como no ERC-1056, o DID existe sem nenhuma transação, o dono padrão é o próprio endereço. O `DIDRegistry` da PoC é inspirado no ERC-1056, mas não é o registro canônico (tem guardiões e operações com atraso); por isso o DID é resolvido pelo `chain/client.py`, e não por resolvers `did:ethr` de terceiros (ver "Interoperabilidade").
 - `recovery.py`: liga a carteira ao `DIDRegistry` para rotação de chave (agendar, concluir, cancelar), configuração de guardiões e recuperação social (**Persistência**).
 - `mfa.py`: TOTP (`pyotp`) e política mínima de senha (12+ caracteres, 3 classes).
-- `wallet_store.py`: guarda chave privada, *disclosures* das credenciais e o *vault* de tokens em arquivo local cifrado com **AES-256-GCM**, com chave derivada da senha por **scrypt**. Atende **Controle** (*Armazenar Dados Localmente*, *Acessar via Chaves Privadas*) e **Portabilidade** (exportação e importação do arquivo cifrado).
+- `wallet_store.py`: guarda chave privada, *disclosures* das credenciais e o *vault* de tokens em arquivo local cifrado, com chave derivada da senha. Atende **Controle** (*Armazenar Dados Localmente*, *Acessar via Chaves Privadas*) e **Portabilidade** (exportação e importação do arquivo cifrado).
 - **Autenticação multifator:** abertura da carteira com senha + TOTP (`pyotp`) (*Autenticar por Multifator*).
-- **Limite do TOTP (controle de interface, não criptográfico):** o código TOTP é checado pela aplicação antes de liberar a carteira, mas o segredo TOTP precisa estar disponível *antes* de decifrar o arquivo e, por isso, não participa da derivação da chave. Quem copiar o arquivo da carteira faz ataque offline só contra a senha. A defesa contra roubo do arquivo é a senha forte (política mínima na criação) e o custo do scrypt (parâmetros de produção, ex.: N = 2^17, r = 8, p = 1, testados com a marca `slow`). O TOTP protege apenas o uso da carteira pela interface (ex.: dispositivo desbloqueado nas mãos de terceiros).
+- **Limite do TOTP (controle de interface, não criptográfico):** o código TOTP é checado pela aplicação antes de liberar a carteira, mas o segredo TOTP precisa estar disponível antes de decifrar o arquivo e, por isso, não participa da derivação da chave. Quem copiar o arquivo da carteira faz ataque offline só contra a senha. A defesa contra roubo do arquivo é a senha forte (política mínima na criação) e o custo do scrypt (parâmetros de produção, ex.: N = 2^17, r = 8, p = 1, testados com a marca `slow`). O TOTP protege apenas o uso da carteira pela interface (ex.: dispositivo desbloqueado nas mãos de terceiros).
 
 ### `chain/` - Cliente Ethereum
 
@@ -72,20 +70,13 @@ Este documento descreve o funcionamento interno da PoC: os módulos que a compõ
 
 ### Contratos Solidity
 
-| Contrato           | Guarda                                                                                 | Épico |
-| ------------------ | -------------------------------------------------------------------------------------- | ----- |
-| `DIDRegistry`      | Dono atual do DID, versão, guardiões, limiar de recuperação, estado (ativo/desativado) | 1     |
-| `IssuerRegistry`   | Endereços de emissores confiáveis                                                      | 2     |
-| `CredentialStatus` | Hash da credencial e flag de revogação                                                 | 2     |
-| `ConsentRegistry`  | Hash do recibo de consentimento, validade e revogação                                  | 3     |
-| `AuditLog`         | Hash de eventos de acesso                                                              | 3     |
-
-**Decisões relevantes do `DIDRegistry`:**
-
-- **Operações do dono com atraso (*timelock*):** troca de dono e de guardiões são **agendadas** (`OWNER_DELAY`, ex.: 48 h) e podem ser vetadas pelo limiar de guardiões durante a janela. Desativação (`deactivate`) é imediata e só do dono.
-- **Recuperação social:** o titular define guardiões e um limiar; quando votos distintos para o mesmo novo dono atingem o limiar, a troca é agendada (`RECOVERY_DELAY`, ex.: 24 h), cancela operações pendentes do dono e bloqueia novas até ser executada. O dono **não** pode cancelar a recuperação (senão quem roubou a chave também poderia). Cada mudança incrementa uma `version`, o que invalida votos pendentes. O dono não pode ser guardião de si mesmo.
-- **Por que o atraso:** sem ele, a recuperação resolve a **perda** da chave, mas não o **roubo**: quem tem a chave troca o dono ou os guardiões antes de os guardiões reagirem. Com ele, os guardiões têm a janela para vetar a operação do atacante e agendar a recuperação. Isso responde à limitação de perda de chave que o artigo de van Bokkem et al. aponta para soluções em blockchain.
-- **Risco residual:** conluio da maioria dos guardiões. O titular vê a recuperação agendada e pode, em último caso, desativar o DID. A lista de guardiões é pública (endereços pseudônimos), o que é registrado como limitação. Especificação completa em `contracts/README.md`.
+| Contrato           | Armazena                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------- |
+| `DIDRegistry`      | Dono atual do DID, versão, guardiões, limiar de recuperação, estado (ativo/desativado) |
+| `IssuerRegistry`   | Endereços de emissores confiáveis                                                      |
+| `CredentialStatus` | Hash da credencial e flag de revogação                                                 |
+| `ConsentRegistry`  | Hash do recibo de consentimento, validade e revogação                                  |
+| `AuditLog`         | Hash de eventos de acesso                                                              |
 
 ### `credentials/` - Credencial Verificável com Divulgação Seletiva
 
