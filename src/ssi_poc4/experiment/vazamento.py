@@ -13,7 +13,13 @@ O prompt é montado nos dois casos com o mesmo ``PROMPT_SISTEMA`` do agente. Mé
 - **falsos negativos por tipo** (e por formato): PII que o pipeline não detectou.
 
 Não é preciso chamar o LLM: o que se mede é o que **chegaria** a ele. Tudo é
-determinístico para a mesma semente. Uso::
+determinístico para a mesma semente.
+
+Além das tabelas agregadas, :func:`salvar` exporta **todos os casos testados**:
+``vazamento_casos.csv`` (uma linha por PII inserida: tipo, formato, valor, se ficou em
+claro com e sem o pipeline e o token que a substituiu) e ``vazamento_mensagens.csv``
+(uma linha por mensagem: texto original e texto que iria ao LLM após o pipeline). Os
+valores são sintéticos (Faker), sem nenhum dado real. Uso::
 
     python -m ssi_poc4.experiment.vazamento --n 500 --seed 42 --saida notebooks/output
 """
@@ -55,6 +61,8 @@ class ResultadoVazamento:
     por_tipo: pd.DataFrame
     por_formato: pd.DataFrame
     exemplos: list[dict] = field(default_factory=list)
+    casos: pd.DataFrame = field(default_factory=pd.DataFrame)  # uma linha por PII inserida
+    mensagens: pd.DataFrame = field(default_factory=pd.DataFrame)  # uma linha por mensagem
 
     def para_dict(self) -> dict:
         return {
@@ -63,6 +71,7 @@ class ResultadoVazamento:
             "resumo": self.resumo.to_dict(orient="records"),
             "por_tipo": self.por_tipo.to_dict(orient="records"),
             "por_formato": self.por_formato.to_dict(orient="records"),
+            "casos_exportados": len(self.casos),
         }
 
 
@@ -91,28 +100,63 @@ def prompt_com_pipeline(texto: str, vault: TokenVault) -> str:
     return PROMPT_SISTEMA + "\n\nTitular: " + vault.tokenizar(texto).texto
 
 
-def _coberto(p: PII, texto: str, tokenizado) -> bool:
-    """A PII inteira foi substituída por um token? (cobertura parcial conta como vazamento)"""
+def _token_que_cobre(p: PII, texto: str, tokenizado) -> str | None:
+    """Token que substituiu a PII inteira, ou ``None`` (cobertura parcial conta como vazamento)."""
     inicio = texto.find(p.texto)
     inicio = inicio + p.texto.find(p.valor) if inicio >= 0 else texto.find(p.valor)
     fim = inicio + len(p.valor)
-    return any(e.inicio <= inicio and e.fim >= fim for e in tokenizado.entidades)
+    for entidade, token in zip(tokenizado.entidades, tokenizado.tokens, strict=True):
+        if entidade.inicio <= inicio and entidade.fim >= fim:
+            return token
+    return None
+
+
+def _coberto(p: PII, texto: str, tokenizado) -> bool:
+    return _token_que_cobre(p, texto, tokenizado) is not None
 
 
 def executar(n: int = 500, seed: int = 42, ofuscados: bool = False) -> ResultadoVazamento:
     """``ofuscados=True`` inclui também as escritas ofuscadas na amostra."""
     linhas = []
     exemplos = []
+    casos = []
+    mensagens = []
     for i, msg in enumerate(gerar_mensagens(n, seed, ofuscados)):
         vault = TokenVault()  # uma sessão por mensagem
         tokenizado = vault.tokenizar(msg.texto)
         direto = prompt_direto(msg.texto)
-        for p in msg.pii:
+        em_claro_na_mensagem = 0
+        for j, p in enumerate(msg.pii, 1):
+            token = _token_que_cobre(p, msg.texto, tokenizado)
+            em_claro_direto = p.valor in direto
             base = {"mensagem": i, "tipo": p.tipo, "formato": p.formato}
-            linhas.append({**base, "cenario": "direto", "em_claro": p.valor in direto})
-            linhas.append(
-                {**base, "cenario": "pipeline", "em_claro": not _coberto(p, msg.texto, tokenizado)}
+            linhas.append({**base, "cenario": "direto", "em_claro": em_claro_direto})
+            linhas.append({**base, "cenario": "pipeline", "em_claro": token is None})
+            em_claro_na_mensagem += token is None
+            casos.append(
+                {
+                    "mensagem": i,
+                    "pii": j,
+                    "tipo": p.tipo,
+                    "formato": p.formato,
+                    "valor_inserido": p.valor,
+                    "como_aparece_no_texto": p.texto,
+                    "em_claro_direto": em_claro_direto,
+                    "em_claro_pipeline": token is None,
+                    "resultado_pipeline": "falso negativo" if token is None else "tokenizado",
+                    "token": token or "",
+                }
             )
+        mensagens.append(
+            {
+                "mensagem": i,
+                "pii_inseridas": len(msg.pii),
+                "pii_em_claro_pipeline": em_claro_na_mensagem,
+                "tokens": " ".join(tokenizado.tokens),
+                "texto_original": msg.texto,
+                "texto_apos_pipeline": tokenizado.texto,
+            }
+        )
         if len(exemplos) < 5:
             exemplos.append({"original": msg.texto, "pipeline": tokenizado.texto})
         vault.encerrar()
@@ -147,7 +191,16 @@ def executar(n: int = 500, seed: int = 42, ofuscados: bool = False) -> Resultado
         for coluna in ("pii_em_claro", "falsos_negativos"):
             if coluna in tabela:
                 tabela[coluna] = tabela[coluna].astype(int)
-    return ResultadoVazamento(seed, n, resumo, por_tipo, por_formato, exemplos)
+    return ResultadoVazamento(
+        seed,
+        n,
+        resumo,
+        por_tipo,
+        por_formato,
+        exemplos,
+        pd.DataFrame(casos),
+        pd.DataFrame(mensagens),
+    )
 
 
 def salvar(resultado: ResultadoVazamento, pasta: Path) -> list[Path]:
@@ -157,10 +210,15 @@ def salvar(resultado: ResultadoVazamento, pasta: Path) -> list[Path]:
         pasta / "vazamento_por_tipo.csv",
         pasta / "vazamento_por_formato.csv",
         pasta / "vazamento.json",
+        pasta / "vazamento_casos.csv",
+        pasta / "vazamento_mensagens.csv",
     ]
-    resultado.resumo.to_csv(arquivos[0], index=False)
-    resultado.por_tipo.to_csv(arquivos[1], index=False)
-    resultado.por_formato.to_csv(arquivos[2], index=False)
+    # utf-8-sig: o Excel no Windows abre os CSV com acentos corretamente
+    resultado.resumo.to_csv(arquivos[0], index=False, encoding="utf-8-sig")
+    resultado.por_tipo.to_csv(arquivos[1], index=False, encoding="utf-8-sig")
+    resultado.por_formato.to_csv(arquivos[2], index=False, encoding="utf-8-sig")
+    resultado.casos.to_csv(arquivos[4], index=False, encoding="utf-8-sig")
+    resultado.mensagens.to_csv(arquivos[5], index=False, encoding="utf-8-sig")
     arquivos[3].write_text(
         json.dumps(resultado.para_dict(), ensure_ascii=False, indent=2), encoding="utf-8"
     )

@@ -84,6 +84,27 @@ def test_experimento_reproduzivel(tmp_path):
     assert dados["seed"] == 9 and dados["n_mensagens"] == 80
 
 
+def test_exporta_todos_os_casos_testados(tmp_path):
+    r = vazamento.executar(n=120, seed=5, ofuscados=True)
+    vazamento.salvar(r, tmp_path)
+    casos = pd.read_csv(tmp_path / "vazamento_casos.csv")
+    mensagens = pd.read_csv(tmp_path / "vazamento_mensagens.csv")
+    pipeline = r.resumo.set_index("cenario").loc["pipeline"]
+    # uma linha por PII inserida e uma por mensagem, coerentes com as tabelas agregadas
+    assert len(casos) == pipeline["pii_inseridas"] and len(mensagens) == 120
+    assert casos["em_claro_pipeline"].sum() == pipeline["pii_em_claro"]
+    assert casos["em_claro_direto"].all()
+    assert mensagens["pii_em_claro_pipeline"].sum() == pipeline["pii_em_claro"]
+    # cada PII tokenizada traz o token; cada falso negativo, nenhum
+    tokenizados = casos[~casos["em_claro_pipeline"]]
+    assert tokenizados["token"].str.match(r"^<[A-Z]+_\d+>$").all()
+    assert casos[casos["em_claro_pipeline"]]["token"].isna().all()
+    # o texto após o pipeline não contém o valor das PII tokenizadas
+    texto = dict(zip(mensagens["mensagem"], mensagens["texto_apos_pipeline"], strict=True))
+    for _, c in tokenizados.iterrows():
+        assert c["valor_inserido"] not in texto[c["mensagem"]]
+
+
 @pytest.mark.parametrize(
     "notebook", ["experimento_vazamento_pii.ipynb", "auditoria_nao_discriminacao.ipynb"]
 )
