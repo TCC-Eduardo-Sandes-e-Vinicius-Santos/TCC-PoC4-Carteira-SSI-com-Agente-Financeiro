@@ -15,7 +15,7 @@
 | **Fintech (simulada)** | Controlador. Só recebe o que você autorizar                 |
 | **Operadores**         | Não há. O assistente de IA e a blockchain rodam localmente  |
 
-**Observação:** Não há Encarregado formal nesta PoC.
+**Contato de privacidade:** abra uma *issue* no repositório do projeto no GitHub. Não há Encarregado formal nesta PoC.
 
 ## 2. Quais dados são utilizados e sua finalidade
 

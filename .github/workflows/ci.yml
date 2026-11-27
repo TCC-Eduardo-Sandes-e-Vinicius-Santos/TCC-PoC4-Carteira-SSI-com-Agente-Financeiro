@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, develop, feat/epico2, feat/epico3, feat/epico4]
   pull_request:
-  workflow_dispatch:   # execução manual: aba Actions -> CI -> "Run workflow"
+  workflow_dispatch:
 
 permissions:
   contents: read
