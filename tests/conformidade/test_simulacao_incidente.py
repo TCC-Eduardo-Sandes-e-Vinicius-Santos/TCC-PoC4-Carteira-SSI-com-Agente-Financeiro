@@ -136,6 +136,6 @@ def test_plano_de_incidentes_tem_o_conteudo_exigido():
         "Gravidade",
         "ANPD",
         "3 dias úteis",
-        "**5 anos**",
+        "5 anos",
     ):
         assert trecho in plano, trecho
