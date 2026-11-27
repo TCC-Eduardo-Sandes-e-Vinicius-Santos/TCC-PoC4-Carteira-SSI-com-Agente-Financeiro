@@ -33,7 +33,7 @@ A interface Streamlit (abas Carteira, Banco e Fintech) é construída de forma i
 1. **Identidade Autossoberana:** implementar as onze propriedades da SSI (Existência, Controle, Acesso, Transparência, Persistência, Portabilidade, Interoperabilidade, Consentimento, Minimalização, Proteção e Provabilidade), sendo a Provabilidade e a Interoperabilidade atendidas de forma parcial (ver Limitações).
 2. **Blockchain:** utilizar um contrato Solidity em Ethereum local para registro de DIDs (com rotação de chave e recuperação social), emissores confiáveis, status de revogação de credenciais, recibos de consentimento e trilha de auditoria, **sem armazenar dado pessoal na cadeia**.
 3. **Minimização [Dados] via divulgação seletiva:** permitir que o titular revele somente os atributos necessários à finalidade (ex.: faixa de renda em vez de renda exata), por meio de hashes com sal por atributo.
-4. **Minimização [Dados] e Atribuir Token via Agente de IA:** utilizar um LLM local (`llama3.1:8b` via Ollama, com suporte a *tool calling*) como agente de atendimento, protegido por um pipeline que detecta PII, a substitui por tokens reversíveis apenas na máquina do titular e libera atributos somente mediante consentimento vigente.
+4. **Minimização [Dados] e Atribuir Token via Agente de IA:** utilizar um LLM local (`llama3.2:3b` via Ollama, com suporte a *tool calling*) como agente de atendimento, protegido por um pipeline que detecta PII, a substitui por tokens reversíveis apenas na máquina do titular e libera atributos somente mediante consentimento vigente.
 5. **Segurança [Dados]:** cifrar dados em repouso (carteira e *vault*) com AES-256-GCM, usar ECC (secp256k1) para chaves e assinaturas, autenticação multifator (senha + TOTP, este como controle de interface) e auditoria de acessos.
 
 ## Contexto e Atores
@@ -148,7 +148,7 @@ root/
 ### Pré-requisitos
 
 1. **Docker** com Compose v2 (`docker compose`) **ou** Python 3.10 local.
-2. Para o agente de IA real: ~6 GB de RAM livres para o `llama3.1:8b` (lento em CPU). O modelo precisa suportar *tool calling* (o `llama3:8b` não suporta). Sem Ollama, o agente roda com `SSI_LLM_BACKEND=mock`.
+2. Para o agente de IA real: ~6 GB de RAM livres para o `llama3.2:3b` (lento em CPU). O modelo precisa suportar *tool calling* (o `llama3:8b` não suporta). Sem Ollama, o agente roda com `SSI_LLM_BACKEND=mock`.
 
 ### Configuração
 
@@ -165,7 +165,7 @@ cp .env.example .env
 docker compose up -d --build --wait
 
 # Com IA real:
-# 1) Uma única vez, com internet: baixa llama3.1:8b e nomic-embed-text para o volume do Ollama
+# 1) Uma única vez, com internet: baixa llama3.2:3b e nomic-embed-text para o volume do Ollama
 docker compose --profile setup run --rm ollama-pull
 # 2) No .env, descomente juntas as linhas SSI_LLM_BACKEND=ollama e COMPOSE_PROFILES=ia
 docker compose up -d --build --wait
@@ -195,7 +195,7 @@ docker compose up -d --wait chain     # nó Ethereum em 127.0.0.1:8545
 python -m ssi_poc4.chain.compile      # contratos -> build/contracts/
 ```
 
-Para o LLM real na Opção B, instale o Ollama no próprio computador (`ollama pull llama3.1:8b`) ou exponha o do Compose com `docker compose -f docker-compose.yml -f docker-compose.ollama-host.yml --profile ia up -d ollama`. Esse override dá ao container do Ollama acesso à internet; por isso não é o padrão.
+Para o LLM real na Opção B, instale o Ollama no próprio computador (`ollama pull llama3.2:3b`) ou exponha o do Compose com `docker compose -f docker-compose.yml -f docker-compose.ollama-host.yml --profile ia up -d ollama`. Esse override dá ao container do Ollama acesso à internet; por isso não é o padrão.
 
 O código é importado sempre como pacote (`from ssi_poc4.identity import ...`, `python -m ssi_poc4.incident.drill`), nunca via `src.`.
 
