@@ -36,6 +36,8 @@ pillow>=13
 # Pisos de segurança de dependências transitivas (pip-audit, 2026-11)
 certifi>=2026.10.18
 filelock>=4.2.1
+oauthlib>=4.0.1
+opentelemetry-api>=1.45.2
 
 # Dados sintéticos, tabelas do experimento e configuração (retencao.yaml, registro)
 faker>=40

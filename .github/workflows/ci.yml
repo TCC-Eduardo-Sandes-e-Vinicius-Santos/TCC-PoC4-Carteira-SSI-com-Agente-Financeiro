@@ -4,9 +4,7 @@ on:
   push:
     branches: [main, develop, feat/epico2, feat/epico3, feat/epico4]
   pull_request:
-  workflow_dispatch:
-  schedule:
-    - cron: "0 9 * * 1"   # segundas, 09:00 UTC
+  workflow_dispatch:   # execução manual: aba Actions -> CI -> "Run workflow"
 
 permissions:
   contents: read
@@ -102,6 +100,7 @@ jobs:
 
           pip-audit -r requirements.txt --no-deps --disable-pip --progress-spinner off $IGNORE
       - name: bandit (severidade alta falha o build)
+        if: ${{ !cancelled() }}   # roda mesmo se o pip-audit falhar: os dois resultados aparecem
         run: |
           DIRS=$(ls -d src app 2>/dev/null || true)
           if [ -z "$DIRS" ]; then echo "Sem src/ ou app/ ainda; nada a analisar."; exit 0; fi
