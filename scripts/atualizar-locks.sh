@@ -9,7 +9,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-PY=${PYTHON_VERSION:-3.10}
+PY=${PYTHON_VERSION:-3.12}
 EXTRA=${1:-}
 
 # shellcheck disable=SC2086

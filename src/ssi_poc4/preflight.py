@@ -28,6 +28,8 @@ import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
+from ssi_poc4.agent.local import EndpointExterno, exigir_endpoint_local  # só biblioteca padrão
+
 CHAIN_BACKENDS = {"rpc", "eth-tester"}
 LLM_BACKENDS = {"ollama", "mock"}
 # Famílias sem suporte a tool calling no Ollama (bind_tools falha com "does not support tools")
@@ -126,6 +128,12 @@ def verificar_llm(env: Mapping[str, str], timeout: float, res: Resultado) -> Non
             f"OLLAMA_MODEL={modelo} não suporta tool calling no Ollama, e o agente usa a "
             "ferramenta solicitar_atributo. Use OLLAMA_MODEL=llama3.1:8b (ou qwen2.5:7b)."
         )
+        return
+
+    try:
+        exigir_endpoint_local(host)  # US15: nada de LLM fora desta máquina/rede local
+    except EndpointExterno as exc:
+        res.erros.append(str(exc))
         return
 
     tags, erro = _aguardar(lambda: _http_json(f"{host}/api/tags"), timeout)

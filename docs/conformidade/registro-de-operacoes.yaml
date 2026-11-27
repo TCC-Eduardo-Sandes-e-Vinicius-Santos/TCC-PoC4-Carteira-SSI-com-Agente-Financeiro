@@ -1,5 +1,5 @@
-versao: "0.2"
-revisao: "2026-10-22"
+versao: "0.3"
+revisao: "2026-10-27"
 papeis_simulados: true
 dados_sinteticos: true
 dados_sensiveis_lgpd: []          # nenhum dado do art. 5, II é tratado
@@ -72,6 +72,16 @@ dados:
     natureza: pseudonimo
     on_chain: true
     revelavel_ao_verificador: false
+  - nome: mensagem_ao_agente        # texto livre do titular; vai ao LLM só tokenizado
+    classe: conteudo_livre
+    natureza: pessoal
+    on_chain: false
+    revelavel_ao_verificador: false
+  - nome: vault_tokens              # token -> PII, AES-256-GCM com chave de sessão
+    classe: pseudonimizacao
+    natureza: pessoal
+    on_chain: false
+    revelavel_ao_verificador: false
 
 operacoes:
   - id: OP-01
@@ -117,15 +127,22 @@ operacoes:
     nome: Atendimento pelo agente de IA
     finalidade: Atender o titular usando atributos apenas com consentimento
     hipotese_legal: "Consentimento (art. 7º, I); sem decisão automatizada de crédito"
-    dados: [renda_faixa, score_faixa]
+    dados: [mensagem_ao_agente, vault_tokens, maior_de_18, renda_faixa, restricao_cadastral, score_faixa, cpf, nome_completo]
     retencao: Sessão (histórico não persistido; vault expira ao fim da sessão)
     descarte: Encerramento da sessão
+    regras:
+      - tokenizacao_antes_do_llm      # US13: CPF, CNPJ, telefone, e-mail, Pix e nome
+      - consentimento_on_chain        # US14: ConsentRegistry consultado a cada uso
+      - forma_minima                  # US14: predicado, faixa ou token (cpf e nome só como token)
+      - inferencia_local              # US15: Ollama local; nenhuma API externa de IA
+      - base_rag_publica              # US16: só config/conhecimento/, sem dado pessoal
+      - sem_decisao_de_credito        # US27: política no aviso e no código
   - id: OP-07
     nome: Experimento de vazamento e não discriminação
     finalidade: Medir PII no prompt com e sem pipeline e detecção por formato
     hipotese_legal: Não aplicável (dados sintéticos)
     dados: []
-    retencao: Resultados agregados
+    retencao: Resultados agregados (notebooks/output, fora do controle de versão)
     descarte: Nenhum dado real
   - id: OP-08
     nome: Exercício de direitos

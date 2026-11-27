@@ -1,4 +1,4 @@
-ARG PYTHON_IMAGE=python:3.10-slim-bookworm
+ARG PYTHON_IMAGE=python:3.12-slim-bookworm
 
 
 

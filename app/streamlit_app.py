@@ -5,6 +5,7 @@ import os
 
 import streamlit as st
 
+import agente_ui
 import carteira_ui  # mesmo diretório (app/), que o Streamlit põe no sys.path
 import consentimento_ui
 import credenciais_ui
@@ -52,7 +53,9 @@ with st.sidebar:
         with st.expander("Aviso de privacidade"):
             st.markdown(aviso.read_text(encoding="utf-8"))
 
-carteira, banco, fintech, auditoria = st.tabs(["Carteira", "Banco", "Fintech", "Auditoria"])
+carteira, banco, fintech, agente, auditoria = st.tabs(
+    ["Carteira", "Banco", "Fintech", "Agente", "Auditoria"]
+)
 with carteira:
     carteira_ui.renderizar()
 with banco:
@@ -61,5 +64,7 @@ with fintech:
     credenciais_ui.fintech_ui()
     st.divider()
     carteira_ui.resolver_did_ui()
+with agente:
+    agente_ui.agente_ui()
 with auditoria:
     consentimento_ui.auditoria_ui()

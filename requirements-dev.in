@@ -1,5 +1,5 @@
 # Dependências de desenvolvimento e CI (inclui as de execução)
-# Regenerar:  uv pip compile requirements-dev.in --python-version 3.10 --universal -o requirements-dev.txt
+# Regenerar:  uv pip compile requirements-dev.in --python-version 3.12 --universal -o requirements-dev.txt
 -r requirements.in
 
 pytest>=8.0,<9

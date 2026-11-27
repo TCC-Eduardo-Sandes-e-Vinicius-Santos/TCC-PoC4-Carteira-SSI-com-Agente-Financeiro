@@ -6,8 +6,6 @@
 Este documento descreve o funcionamento interno da PoC: os módulos que a compõem, como se comunicam, o fluxo desde a criação da identidade pelo titular até a verificação de uma credencial por um terceiro, e as decisões de design de segurança e privacidade adotadas, em especial: (i) o uso de blockchain apenas como âncora de confiança, sem armazenar dado pessoal; (ii) a divulgação seletiva por hash com sal; e (iii) a atuação de um agente de IA local que nunca recebe dados pessoais em claro. A finalidade do tratamento é viabilizar a verificação de identidade financeira (KYC) com controle do titular sobre seus dados. A implementação não compartilha dados com terceiros nem realiza transferência internacional.
 </div>
 
-> **Status:** Épicos 1 a 3 implementados e testados (`tests/epico1/` a `tests/epico3/`, `tests/conformidade/`): `identity/`, `chain/`, `credentials/`, `consent/`, `privacy/` e `incident/`, e os cinco contratos (`DIDRegistry`, `IssuerRegistry`, `CredentialStatus`, `ConsentRegistry` e `AuditLog`). O trecho do Épico 4 (`agent/`) continua como desenho-alvo.
-
 ---
 
 ## Visão Geral dos Componentes
@@ -29,7 +27,7 @@ Este documento descreve o funcionamento interno da PoC: os módulos que a compõ
         │                    │      │ pii_detector        │ │
         │                    │      │ token_vault (AES)   │ │
         │                    │      │ rag (ChromaDB)      │ │
-        │                    │      │ tools (consentimento)│ │
+        │                    │      │tools (consentimento)│ │
         │                    │      └──────┬──────────────┘ │
         │                    │             │ HTTP local     │
         │                    │      ┌──────▼──────────────┐ │
@@ -52,13 +50,13 @@ Este documento descreve o funcionamento interno da PoC: os módulos que a compõ
 
 ### `identity/` - Chaves, DID e Carteira
 
-- `keys.py`: gera o par de chaves **secp256k1** localmente com `eth-account`.
-- `did.py`: deriva o DID `did:ethr:0x<endereço>` a partir da chave pública. Como no ERC-1056, **o DID existe sem nenhuma transação**: o dono padrão é o próprio endereço. Isso atende **Existência** (*Gerar DID Local*, *Autoemitir Identidade*). O `DIDRegistry` da PoC é inspirado no ERC-1056, mas **não é** o registro canônico (tem guardiões e operações com atraso); por isso o DID é resolvido pelo `chain/client.py`, e não por resolvers `did:ethr` de terceiros (ver "Interoperabilidade").
+- `keys.py`: gera o par de chaves localmente.
+- `did.py`: deriva o DID a partir da chave pública. Como no ERC-1056, o DID existe sem nenhuma transação, o dono padrão é o próprio endereço. O `DIDRegistry` da PoC é inspirado no ERC-1056, mas não é o registro canônico (tem guardiões e operações com atraso); por isso o DID é resolvido pelo `chain/client.py`, e não por resolvers `did:ethr` de terceiros (ver "Interoperabilidade").
 - `recovery.py`: liga a carteira ao `DIDRegistry` para rotação de chave (agendar, concluir, cancelar), configuração de guardiões e recuperação social (**Persistência**).
 - `mfa.py`: TOTP (`pyotp`) e política mínima de senha (12+ caracteres, 3 classes).
-- `wallet_store.py`: guarda chave privada, *disclosures* das credenciais e o *vault* de tokens em arquivo local cifrado com **AES-256-GCM**, com chave derivada da senha por **scrypt**. Atende **Controle** (*Armazenar Dados Localmente*, *Acessar via Chaves Privadas*) e **Portabilidade** (exportação e importação do arquivo cifrado).
+- `wallet_store.py`: guarda chave privada, *disclosures* das credenciais e o *vault* de tokens em arquivo local cifrado, com chave derivada da senha. Atende **Controle** (*Armazenar Dados Localmente*, *Acessar via Chaves Privadas*) e **Portabilidade** (exportação e importação do arquivo cifrado).
 - **Autenticação multifator:** abertura da carteira com senha + TOTP (`pyotp`) (*Autenticar por Multifator*).
-- **Limite do TOTP (controle de interface, não criptográfico):** o código TOTP é checado pela aplicação antes de liberar a carteira, mas o segredo TOTP precisa estar disponível *antes* de decifrar o arquivo e, por isso, não participa da derivação da chave. Quem copiar o arquivo da carteira faz ataque offline só contra a senha. A defesa contra roubo do arquivo é a senha forte (política mínima na criação) e o custo do scrypt (parâmetros de produção, ex.: N = 2^17, r = 8, p = 1, testados com a marca `slow`). O TOTP protege apenas o uso da carteira pela interface (ex.: dispositivo desbloqueado nas mãos de terceiros).
+- **Limite do TOTP (controle de interface, não criptográfico):** o código TOTP é checado pela aplicação antes de liberar a carteira, mas o segredo TOTP precisa estar disponível antes de decifrar o arquivo e, por isso, não participa da derivação da chave. Quem copiar o arquivo da carteira faz ataque offline só contra a senha. A defesa contra roubo do arquivo é a senha forte (política mínima na criação) e o custo do scrypt (parâmetros de produção, ex.: N = 2^17, r = 8, p = 1, testados com a marca `slow`). O TOTP protege apenas o uso da carteira pela interface (ex.: dispositivo desbloqueado nas mãos de terceiros).
 
 ### `chain/` - Cliente Ethereum
 
@@ -72,20 +70,13 @@ Este documento descreve o funcionamento interno da PoC: os módulos que a compõ
 
 ### Contratos Solidity
 
-| Contrato           | Guarda                                                                                 | Épico |
-| ------------------ | -------------------------------------------------------------------------------------- | ----- |
-| `DIDRegistry`      | Dono atual do DID, versão, guardiões, limiar de recuperação, estado (ativo/desativado) | 1     |
-| `IssuerRegistry`   | Endereços de emissores confiáveis                                                      | 2     |
-| `CredentialStatus` | Hash da credencial e flag de revogação                                                 | 2     |
-| `ConsentRegistry`  | Hash do recibo de consentimento, validade e revogação                                  | 3     |
-| `AuditLog`         | Hash de eventos de acesso                                                              | 3     |
-
-**Decisões relevantes do `DIDRegistry`:**
-
-- **Operações do dono com atraso (*timelock*):** troca de dono e de guardiões são **agendadas** (`OWNER_DELAY`, ex.: 48 h) e podem ser vetadas pelo limiar de guardiões durante a janela. Desativação (`deactivate`) é imediata e só do dono.
-- **Recuperação social:** o titular define guardiões e um limiar; quando votos distintos para o mesmo novo dono atingem o limiar, a troca é agendada (`RECOVERY_DELAY`, ex.: 24 h), cancela operações pendentes do dono e bloqueia novas até ser executada. O dono **não** pode cancelar a recuperação (senão quem roubou a chave também poderia). Cada mudança incrementa uma `version`, o que invalida votos pendentes. O dono não pode ser guardião de si mesmo.
-- **Por que o atraso:** sem ele, a recuperação resolve a **perda** da chave, mas não o **roubo**: quem tem a chave troca o dono ou os guardiões antes de os guardiões reagirem. Com ele, os guardiões têm a janela para vetar a operação do atacante e agendar a recuperação. Isso responde à limitação de perda de chave que o artigo de van Bokkem et al. aponta para soluções em blockchain.
-- **Risco residual:** conluio da maioria dos guardiões. O titular vê a recuperação agendada e pode, em último caso, desativar o DID. A lista de guardiões é pública (endereços pseudônimos), o que é registrado como limitação. Especificação completa em `contracts/README.md`.
+| Contrato           | Armazena                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------- |
+| `DIDRegistry`      | Dono atual do DID, versão, guardiões, limiar de recuperação, estado (ativo/desativado) |
+| `IssuerRegistry`   | Endereços de emissores confiáveis                                                      |
+| `CredentialStatus` | Hash da credencial e flag de revogação                                                 |
+| `ConsentRegistry`  | Hash do recibo de consentimento, validade e revogação                                  |
+| `AuditLog`         | Hash de eventos de acesso                                                              |
 
 ### `credentials/` - Credencial Verificável com Divulgação Seletiva
 
@@ -162,15 +153,18 @@ Arquivos: `schema.py` (atributos e validações), `sd.py` (disclosures, digests 
 
 ### `agent/` - Agente de IA Local
 
-Implementa *Minimizar com Agente de IA*, *Atribuir Token* e *Fazer Filtragem Local*.
+Implementa *Minimizar com Agente de IA*, *Atribuir Token* e *Fazer Filtragem Local*. O agente atende o titular **em nome da fintech**, roda no processo da carteira e segue as mesmas regras de um verificador.
 
-1. **`pii_detector.py`:** detecta CPF e CNPJ (com validação de dígito verificador), telefone, e-mail e chave Pix por regras, com *recognizers* customizados. Opcionalmente complementado por LLM para PII contextual. Diferente da PoC3, o detector determinístico é a primeira camada para reduzir falsos negativos.
-2. **`token_vault.py`:** substitui cada PII por um token (`<CPF_1>`) e guarda o mapeamento em *vault* cifrado com AES-GCM, local ao titular. A detokenização ocorre apenas na saída, dentro da carteira.
-3. **`rag.py`:** ChromaDB com documentos públicos (produtos, política de crédito, FAQ). Nenhum dado do cliente é indexado.
-4. **`tools.py`:** `solicitar_atributo(nome, finalidade)` consulta o `ConsentRegistry` e só então libera o atributo, ainda assim em forma tokenizada ou faixa. Sem consentimento vigente, retorna negação.
-5. **Inferência:** `llama3.1:8b` via Ollama (LangChain `ChatOllama`), com `temperature` baixa. Nenhuma chamada a API externa. **O modelo precisa suportar *tool calling*** no Ollama, porque `solicitar_atributo` é exposta via `bind_tools`; o `llama3:8b` não suporta e falha com "does not support tools". Alternativas equivalentes: `qwen2.5:7b`, `llama3.2:3b` (mais leve). Um teste com a marca `llm` verifica que o modelo configurado aceita ferramentas.
+1. **`pii_detector.py` (US13):** detecta CPF e CNPJ (com dígito verificador, inclusive o CNPJ alfanumérico de 2026), telefone (DDD válido, com ou sem +55), e-mail e chave Pix (aleatória e "copia e cola") por regras, em ordem de prioridade e sem sobreposição. Também detecta o **nome** logo após uma apresentação ("sou", "me chamo", "meu nome é"), em qualquer escrita (letras e marcas combinantes Unicode), porque a auditoria de não discriminação mostrou que o nome influenciava a recuperação (US27). Diferente da PoC3, o detector determinístico é a primeira (e, nesta PoC, única) camada.
+2. **`token_vault.py`:** substitui cada PII por um token (`<CPF_1>`, `<NOME_1>`); o mesmo dado normalizado recebe o mesmo token na sessão. O mapeamento fica cifrado com **AES-256-GCM** sob uma chave aleatória de sessão, e o índice usa HMAC, então nem ele guarda o valor em claro. Conforme `config/retencao.yaml`, o *vault* não vai a disco e é descartado ao fim da sessão (fechar a carteira ou "Encerrar atendimento"). A detokenização ocorre só na exibição, em `app/agente_ui.py`.
+3. **`rag.py` (US16):** ChromaDB embarcado em `$SSI_DATA_DIR/chroma` (telemetria desligada), uma coleção por modelo de *embeddings*, com os documentos públicos de `config/conhecimento/` (produtos, política de crédito, FAQ). A indexação recusa trecho fora dessa pasta ou com PII; um manifesto com o hash dos documentos reconstrói a base quando eles mudam. A consulta usa o texto já tokenizado. `SSI_RAG_STORE=memoria` usa o `InMemoryVectorStore` (testes).
+4. **`tools.py` (US14):** `solicitar_atributo(nome, finalidade)` procura um recibo da carteira para a fintech, a finalidade e o atributo e **consulta `ConsentRegistry.isValid` a cada chamada** (revogação, expiração e DID desativado valem na hora); a credencial de origem não pode estar revogada nem o atributo oculto. Libera a **forma mínima** (`FORMA_MINIMA`): predicados como sim/não, renda e score como faixa, CPF e nome só como token, data de nascimento nunca. Cada chamada gera evento no histórico local, sem o valor.
+5. **`agente.py`:** o laço de atendimento, explícito e auditável (sem *framework* de agentes): até 4 rodadas de LLM e ferramenta. Antes de cada chamada, o prompt inteiro (inclusive resultados de ferramenta e trechos da base) é **revisado** pelo detector e tokenizado de novo se preciso; só `solicitar_atributo` é aceita; uma resposta que anuncie aprovação, recusa, limite ou taxa é trocada por um aviso padrão (**sem decisão de crédito**, US27). A `Resposta` traz exatamente o que o modelo recebeu, exibido ao titular.
+6. **`llm.py` e `local.py` (US15):** `SSI_LLM_BACKEND=ollama` usa `ChatOllama` (`llama3.1:8b`, `temperature` 0,1) e `OllamaEmbeddings` (`nomic-embed-text`); `mock` usa `simulado.ModeloSimulado`, determinístico e com *tool calling*, e *embeddings* por *hashing*. Não há backend para APIs de terceiros. O `OLLAMA_HOST` precisa ser local (loopback, rede privada, nome de serviço do Compose): `preflight` e `llm` recusam um endereço público. O *tracing* do LangChain/LangSmith e a telemetria do ChromaDB são desligados no processo. **O modelo precisa suportar *tool calling*** no Ollama; o `llama3:8b` não suporta e falha com "does not support tools". Alternativas: `qwen2.5:7b`, `llama3.2:3b`. Testes com a marca `llm` verificam `bind_tools` e o fluxo real.
 
-**Fluxo de uma mensagem:** texto do titular → `pii_detector` → `token_vault` → prompt tokenizado + contexto RAG → LLM → eventual chamada de ferramenta (checa consentimento) → resposta → detokenização local → exibição.
+**Fluxo de uma mensagem:** texto do titular → `pii_detector` → `token_vault` → prompt tokenizado + contexto RAG → revisão do prompt → LLM → eventual `solicitar_atributo` (checa o `ConsentRegistry`) → filtro de decisão de crédito → resposta tokenizada → detokenização local → exibição.
+
+**Experimentos (`experiment/`, US19 e US27):** `vazamento.py` mede a PII em claro no prompt com e sem o pipeline; `nao_discriminacao.py` mede a detecção por formato e por origem do nome e o atendimento por origem do nome, e lista as lacunas. Dados sintéticos (Faker, semente fixa), reproduzíveis pelos notebooks em `notebooks/` (Papermill) ou pela linha de comando.
 
 ---
 

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterable, Mapping
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from ssi_poc4.chain.consentimento import LogAuditoria
@@ -22,7 +22,7 @@ from ssi_poc4.identity.wallet_store import Carteira
 
 
 def _iso(ts: int) -> str:
-    return datetime.fromtimestamp(int(ts), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.fromtimestamp(int(ts), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def hash_evento(evento: Mapping[str, Any]) -> str:

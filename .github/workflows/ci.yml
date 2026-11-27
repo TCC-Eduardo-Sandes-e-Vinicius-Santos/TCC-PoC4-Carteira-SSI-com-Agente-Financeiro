@@ -5,8 +5,6 @@ on:
     branches: [main, develop, feat/epico2, feat/epico3, feat/epico4]
   pull_request:
   workflow_dispatch:
-  schedule:
-    - cron: "0 9 * * 1"   # segundas, 09:00 UTC
 
 permissions:
   contents: read
@@ -16,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PYTHON_VERSION: "3.10"
+  PYTHON_VERSION: "3.12"
   SOLC_VERSION: "0.8.24"
   SSI_CHAIN_BACKEND: eth-tester     # nó em memória, sem Docker
   SSI_LLM_BACKEND: mock             # sem Ollama no CI (testes reais: pytest -m llm, localmente)
@@ -43,7 +41,7 @@ jobs:
         run: ruff format --check .
 
   test:
-    name: Testes (Python 3.10)
+    name: Testes (Python 3.12)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -66,7 +64,7 @@ jobs:
         run: python -c "import solcx; solcx.install_solc('${SOLC_VERSION}')"
       - name: Testes dos épicos e do ambiente (sem LLM real)
         env:
-          COV_MIN: "80"  # Épico 1 implementado
+          COV_MIN: "80"  # Épicos 1 a 4 implementados
         run: >
           pytest -m "not llm" --ignore=tests/conformidade
           --cov=ssi_poc4 --cov-report=term-missing --cov-report=xml
@@ -102,6 +100,7 @@ jobs:
 
           pip-audit -r requirements.txt --no-deps --disable-pip --progress-spinner off $IGNORE
       - name: bandit (severidade alta falha o build)
+        if: ${{ !cancelled() }}   # roda mesmo se o pip-audit falhar: os dois resultados aparecem
         run: |
           DIRS=$(ls -d src app 2>/dev/null || true)
           if [ -z "$DIRS" ]; then echo "Sem src/ ou app/ ainda; nada a analisar."; exit 0; fi

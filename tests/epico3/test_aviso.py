@@ -52,7 +52,7 @@ def test_aceite_fica_no_historico(sessao):
 @pytest.mark.parametrize(
     ("trecho", "elemento"),
     [
-        ("Quais dados e para quê", "finalidade"),
+        ("Quais dados são utilizados e sua finalidade", "finalidade"),
         ("Por quanto tempo", "forma e duração"),
         ("Contato de privacidade", "contato"),
         ("Com quem compartilhamos", "compartilhamento"),

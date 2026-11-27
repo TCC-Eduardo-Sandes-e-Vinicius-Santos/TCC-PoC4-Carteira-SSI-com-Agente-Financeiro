@@ -2,8 +2,8 @@
 # [project.dependencies] do pyproject.toml (campo dinâmico).
 #
 # Regenerar o lock:
-#   uv pip compile requirements.in --python-version 3.10 --universal -o requirements.txt
-#   uv pip compile requirements-dev.in --python-version 3.10 --universal -o requirements-dev.txt
+#   uv pip compile requirements.in --python-version 3.12 --universal -o requirements.txt
+#   uv pip compile requirements-dev.in --python-version 3.12 --universal -o requirements-dev.txt
 #
 # Formato restrito (lido também pelo setuptools): um requisito por linha,
 # comentários apenas em linhas próprias, sem opções do pip (-r, -c, -e).
@@ -30,9 +30,14 @@ chromadb>=1.5.9,<2
 onnxruntime>=1.23,<2
 
 # Interface
-streamlit>=1.65,<2
+streamlit>=1.66.1,<2
 # Piso explícito (dependência transitiva do Streamlit com histórico de CVEs)
-pillow>=12.3
+pillow>=13
+# Pisos de segurança de dependências transitivas (pip-audit, 2026-11)
+certifi>=2026.10.18
+filelock>=4.2.1
+oauthlib>=4.0.1
+opentelemetry-api>=1.45.2
 
 # Dados sintéticos, tabelas do experimento e configuração (retencao.yaml, registro)
 faker>=40
